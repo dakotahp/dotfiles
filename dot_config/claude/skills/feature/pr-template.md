@@ -70,7 +70,7 @@ Four lines, in this order. They tell a reviewer in seconds what changes on deplo
 - **QA:** <the QA for that level, from the risk table>
 ```
 
-**Live impact.** Use one of these values. When more than one fits, use the first that fits.
+**Live impact.** Use one of these values. When more than one fits, use the first that fits. One exception: when the feature is dark but other parts of the PR are live, give the feature's state first, then the live part. For example: `Dark: behind flag; live: preference resolver refactor`.
 
 - **Live**: users or systems see a change after deploy.
 - **Live, no behavior change**: the code runs after deploy, but nothing should behave differently. For example, a refactor, a speed fix, or a dependency update.
@@ -78,14 +78,14 @@ Four lines, in this order. They tell a reviewer in seconds what changes on deplo
 - **Dark: unused**: nothing calls the new code yet.
 - **None**: nothing changes at runtime. For example, tests, docs, CI, or dev tooling.
 
-**Feature flag.** Name the flag for the whole project, even when this PR does not check it. Look in this order: the diff, the ticket, the TRD's rollout section, then the project's main note in the Work vault. Write None only when no source names a flag. Never invent a flag name.
+**Feature flag.** Name the flag for the whole project, even when this PR does not check it. Look in this order: the diff, the ticket, the TRD's rollout section, then the project's main note in the Work vault. Write None only when no source names a flag. Never invent a flag name. Any switch that turns behavior on per account or per user counts as a flag, such as a ProductFeature.
 
-**Risk.** Judge two things: blast radius, which is how much breaks if the change fails, and whether a revert undoes it. Use the highest level that any part of the PR matches. When you are unsure between two levels, use the higher one. The reason names the change that set the level.
+**Risk.** Judge two things: blast radius, which is how much breaks if the change fails, and whether a revert undoes it. Use the highest level that any part of the PR matches. When you are unsure between two levels, use the higher one. Good tests never lower the level, because every PR needs them. The reason names the change that set the level.
 
 | Level | Examples | QA it calls for |
 |---|---|---|
 | N/A | Nothing changes at runtime: tests, docs, comments, CI config, dev tooling. | None |
-| Low | Dark code. Copy or style changes. Logging. A new table or a new nullable column. A refactor that tests cover well. New code with few callers. A revert undoes all of it. | Code review |
+| Low | Dark code. Copy or style changes. Logging. A new table or a new nullable column. A refactor of code with few callers. New code with few callers. A revert undoes all of it. | Code review |
 | Medium | Behavior users see changes. Shared code with many callers changes. New or changed queries on busy pages. Background job changes. A backfill that a script can undo. A new call to an outside service. A change to an API response that clients read. A minor dependency upgrade. A flag turned on. | Manual check of the How to Verify steps on staging |
 | High | Login, sessions, permissions, or access rules. A data migration that a revert cannot undo: deleted rows, dropped columns, overwritten values. Billing or payments. Personal data or secrets. A schema change that locks a large table. A major framework or language upgrade. Deploy or infrastructure config. Actions that a revert cannot take back, such as emails to customers or writes to outside systems. | QA on staging before merge, and a rollback plan in Technical Approach |
 
@@ -114,6 +114,7 @@ Give the manual steps a reviewer can follow to see the change work: where to go,
 
 - Write numbered steps, with the expected result at the end.
 - Include any setup the steps need, such as a seed, a feature flag, or a test account.
+- At Medium or High risk, include a step that checks the change that set the risk level, even when it is not the main feature.
 - When nothing can be checked by hand, for example code that nothing calls yet, write one line that says so.
 
 > 1. Open any unit with a current lease in the app.
