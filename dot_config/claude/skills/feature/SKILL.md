@@ -131,6 +131,8 @@ Work the tasks in order. For each: implement only what it needs, run its tests a
 
 Independent tasks may go to parallel `feature-implementer` dispatches in one message, each with its scope, spec items, and test and lint commands. Check each returned diff against its spec items yourself.
 
+You may find a gap in the spec that changes behavior for every account, not only behind the flag. Do not fix it in this branch. Send the planner, or the user without one, a proposed follow-up ticket with the gap and the fix. Say whether this ticket can work without the fix. Fix it here only if they say so.
+
 ## Step 6: Prove
 
 Dispatch `feature-prove-verifier` with the contents of `.claude/prove_statements.md`. On a failure, fix and re-dispatch.
@@ -179,7 +181,7 @@ On each poll, in order:
 
 1. `CONFLICTING`, `DIRTY`, or `BEHIND`: rebase.
 2. Failing check: fix, test, push.
-3. Unaddressed review comments, bot or human: fix and push, or explain why not.
+3. Unaddressed review comments, bot or human: fix and push, or explain why not. A comment that asks for a change for every account follows the spec gap rule in Step 5.
 4. Several top-level comments from one bot: minimize all but the newest. Never touch a human's comment.
 
 ```

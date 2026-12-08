@@ -70,7 +70,9 @@ Four lines, in this order. They tell a reviewer in seconds what changes on deplo
 - **QA:** <the QA for that level, from the risk table>
 ```
 
-**Live impact.** Use one of these values. When more than one fits, use the first that fits. One exception: when the feature is dark but other parts of the PR are live, give the feature's state first, then the live part. For example: `Dark: behind flag; live: preference resolver refactor`.
+When the ticket gives a Live impact and a Risk, start from those values. Change them only when the diff shows they are wrong.
+
+**Live impact.** Use one of these values. When more than one fits, use the first that fits. One exception: when parts of the PR have different values, give the main change's value first, then the live part. For example: `Dark: behind flag; live: preference resolver refactor`, or `Dark: unused; live: faster report query`.
 
 - **Live**: users or systems see a change after deploy.
 - **Live, no behavior change**: the code runs after deploy, but nothing should behave differently. For example, a refactor, a speed fix, or a dependency update.
@@ -116,6 +118,7 @@ Give the manual steps a reviewer can follow to see the change work: where to go,
 - Include any setup the steps need, such as a seed, a feature flag, or a test account.
 - At Medium or High risk, include a step that checks the change that set the risk level, even when it is not the main feature.
 - When nothing can be checked by hand, for example code that nothing calls yet, write one line that says so.
+- Run each step that you can run from the worktree, for example with curl against a local server or in a console. End each step you did not run with _(not run)_, so the reviewer knows to check it with care.
 
 > 1. Open any unit with a current lease in the app.
 > 2. Open the unit detail panel.

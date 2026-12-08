@@ -74,6 +74,8 @@ This section is the contract that lets tickets run in parallel, so pin it comple
 **Areas:** <paths or modules touched>
 **Depends on:** <"contract (ticket 0)", "implementation (ticket N)", or "nothing">
 **Size:** <S / M / L>
+**Live impact:** <one value from the At a glance rules in `~/.config/claude/skills/feature/pr-template.md`>
+**Risk:** <N/A, Low, Medium or High, from the risk table in the same file>
 
 **Acceptance criteria**
 
@@ -139,6 +141,18 @@ Combine two adjacent layers only when one of them is trivial, such as a single r
 
 A layer ticket that needs the layer below it depends on it as `implementation (ticket N)` and stacks on its branch. Each one still starts as soon as the one below has an open PR. Contract-first still applies across the backend and frontend boundary, so the two stacks run in parallel.
 
+**One ship state per ticket.** Give each ticket one Live impact value and one Risk level, by the At a glance rules in `~/.config/claude/skills/feature/pr-template.md`. A ticket that needs a mixed Live impact, such as `Dark: behind flag; live: …`, is two tickets. Split it.
+
+**Changes for every account get their own ticket.** A change that alters behavior for all accounts on deploy, and is not behind the flag, gets its own small ticket, even at a few lines. For example, a change to how an endpoint reads its request body. Reviewers then see it, and it can revert without the feature.
+
+**Order by ship state.** Where the layers leave a choice, use this order, so code ships dark before anything live relies on it:
+
+1. New code that nothing calls yet.
+2. Refactors with no behavior change.
+3. New rules or mechanisms that existing data already passes. Ship a mechanism before the first feature that uses it, and show in its tests that existing data does not change.
+4. Small live behavior changes.
+5. The feature behind its flag.
+
 **Tripwires.** Reconsider the split for any ticket that is Size L or that you expect to change more than about 500 lines, tests included. Split it along a layer or behavior line if one exists. If it cannot split cleanly, keep it and say why in its What. Add this acceptance criterion to every ticket: "If the diff passes about 500 lines, stop and tell the planner before continuing."
 
 ---
@@ -181,7 +195,7 @@ When confirmed, first publish the TRD as a Linear document on the project with `
 
 Then create the tickets in dependency order, in the same project, and report the created identifiers. Each ticket must work for a cold session that only reads the ticket, so its description holds:
 
-- The What, Areas, and acceptance criteria.
+- The What, Areas, Live impact, Risk, and acceptance criteria.
 - The Interfaces and Contracts entries it produces or consumes, copied verbatim.
 - `TRD: <Linear document URL>`
 - `Planner: <name> [ref]`, from the TRD header. Only without a vault folder.
