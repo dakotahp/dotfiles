@@ -33,7 +33,7 @@ find_project() {
   for dir in "$PROJECTS"/*/; do
     main="$dir$(basename "$dir").md"
     [ -f "$main" ] || continue
-    if [ "$(field "$main" linear-project-id)" = "$key" ] || tickets "$main" | grep -qxF "$upper"; then
+    if [ "$(field "$main" linear-project-id)" = "$key" ] || grep -qxF "$upper" < <(tickets "$main"); then
       printf '%s\n' "${dir%/}"
       return 0
     fi

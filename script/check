@@ -52,7 +52,7 @@ while IFS= read -r tmpl; do
         python3 -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' "$out" 2>"$work/err" \
           || fail "$tmpl [${profile_names[$i]}] renders invalid TOML" "$work/err" ;;
       .chezmoiscripts/*|dot_local/bin/*)
-        if head -1 "$out" | grep -qE '^#!.*\b(ba)?sh$'; then
+        if grep -qE '^#!.*\b(ba)?sh$' < <(head -1 "$out"); then
           shellcheck -S warning "$out" >"$work/err" 2>&1 \
             || fail "$tmpl [${profile_names[$i]}] shellcheck" "$work/err"
         fi ;;
@@ -62,7 +62,7 @@ done < <(find . -name '*.tmpl' -not -path './.git/*' -not -name '.chezmoi.toml.t
 
 echo "== shell scripts"
 while IFS= read -r script; do
-  if head -1 "$script" | grep -qE '^#!.*\b(ba)?sh$'; then
+  if grep -qE '^#!.*\b(ba)?sh$' < <(head -1 "$script"); then
     shellcheck -S warning "$script" >"$work/err" 2>&1 || fail "$script shellcheck" "$work/err"
   fi
 done < <(find bin script .chezmoiscripts -type f -not -name '*.tmpl' | sort)
