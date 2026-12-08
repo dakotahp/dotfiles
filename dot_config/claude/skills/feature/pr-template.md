@@ -36,17 +36,60 @@ Say what the change does and why, in plain words.
 - Add one short paragraph only when the reviewer needs more to make sense of the change. Two common cases:
   - The code is not used yet. Say what later work will use it for.
   - The change makes sense only with some backstory. Give the least backstory that makes it clear.
-- No code identifiers here. Describe behavior, not names.
+- End with the At a glance list. Every PR gets it, small ones too.
+- No code identifiers here, except the flag name in the list. Describe behavior, not names.
 
 Small change:
 
 > Adds the move-in date to the unit detail API response, so the app can show it without a second request.
+>
+> - **Live impact:** Live
+> - **Feature flag:** None
+> - **Risk:** Low — adds one field to a response
+> - **QA:** Code review
 
 Change that needs a second paragraph:
 
 > Adds a calculator that estimates a renewal offer from a unit's rent history.
 >
 > Nothing calls it yet. A later ticket uses it to prefill the renewal form, so this PR only adds the calculator and its tests.
+>
+> - **Live impact:** Dark: unused
+> - **Feature flag:** `iq_renewal_offers`
+> - **Risk:** Low — new code with no callers
+> - **QA:** Code review
+
+#### At a glance
+
+Four lines, in this order. They tell a reviewer in seconds what changes on deploy, how hard to look, and how much human testing the PR needs.
+
+```markdown
+- **Live impact:** <value>
+- **Feature flag:** `<flag name>` or None
+- **Risk:** <level> — <the change that set the level, in a few words>
+- **QA:** <the QA for that level, from the risk table>
+```
+
+**Live impact.** Use one of these values. When more than one fits, use the first that fits.
+
+- **Live**: users or systems see a change after deploy.
+- **Live, no behavior change**: the code runs after deploy, but nothing should behave differently. For example, a refactor, a speed fix, or a dependency update.
+- **Dark: behind flag**: the new behavior runs only when the flag is on. A new flag, or one not yet launched, counts as off.
+- **Dark: unused**: nothing calls the new code yet.
+- **None**: nothing changes at runtime. For example, tests, docs, CI, or dev tooling.
+
+**Feature flag.** Name the flag for the whole project, even when this PR does not check it. Look in this order: the diff, the ticket, the TRD's rollout section, then the project's main note in the Work vault. Write None only when no source names a flag. Never invent a flag name.
+
+**Risk.** Judge two things: blast radius, which is how much breaks if the change fails, and whether a revert undoes it. Use the highest level that any part of the PR matches. When you are unsure between two levels, use the higher one. The reason names the change that set the level.
+
+| Level | Examples | QA it calls for |
+|---|---|---|
+| N/A | Nothing changes at runtime: tests, docs, comments, CI config, dev tooling. | None |
+| Low | Dark code. Copy or style changes. Logging. A new table or a new nullable column. A refactor that tests cover well. New code with few callers. A revert undoes all of it. | Code review |
+| Medium | Behavior users see changes. Shared code with many callers changes. New or changed queries on busy pages. Background job changes. A backfill that a script can undo. A new call to an outside service. A change to an API response that clients read. A minor dependency upgrade. A flag turned on. | Manual check of the How to Verify steps on staging |
+| High | Login, sessions, permissions, or access rules. A data migration that a revert cannot undo: deleted rows, dropped columns, overwritten values. Billing or payments. Personal data or secrets. A schema change that locks a large table. A major framework or language upgrade. Deploy or infrastructure config. Actions that a revert cannot take back, such as emails to customers or writes to outside systems. | QA on staging before merge, and a rollback plan in Technical Approach |
+
+A flag that is off lowers Medium to Low. It never lowers High: a flag check can fail open, and migrations run whatever the flag says.
 
 ### Technical Approach
 

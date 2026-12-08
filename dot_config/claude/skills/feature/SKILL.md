@@ -153,7 +153,7 @@ gh pr create --draft --label claude-review-inline --title "<title>" --body "<bod
 
 The `claude-review-inline` label starts the automated Claude review. Without it, the PR gets no review.
 
-In stacked mode, use `git-spice branch submit --draft --no-prompt --label claude-review-inline --title ... --body ...` instead. Open the URL (`open` or `xdg-open`) and report it. Never run `gh pr ready`, `gh pr merge`, `--add-reviewer`, `--reviewer`, or `--no-draft`.
+In stacked mode, use `git-spice branch submit --draft --no-prompt --label claude-review-inline --title ... --body ...` instead. Report the URL. Never run `gh pr ready`, `gh pr merge`, `--add-reviewer`, `--reviewer`, or `--no-draft`.
 
 Step 10 uses the PR number from this command, never one found with `gh pr list`.
 
