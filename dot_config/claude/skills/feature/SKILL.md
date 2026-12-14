@@ -25,7 +25,7 @@ Without a planner, ask the user.
 ## Standing rules
 
 - Keep `git commit` and `git push` in their own Bash calls, so a gated command does not stall a chain. `cd <repo> && <allowlisted command>` is fine for other commands.
-- Run `git fetch`, `git pull`, `git push`, `git-spice` and `gh` as Bash calls that contain nothing else: no `cd`, no `git -C`, no pipe. Any other command in the call keeps it in the sandbox, where SSH and `gh` have no credentials. Chaining two of them with `&&` is fine.
+- Run `git fetch`, `git push`, `git-spice` and `gh` as Bash calls that contain nothing else: no `cd`, no `git -C`, no pipe. Any other command in the call keeps it in the sandbox, where SSH and `gh` have no credentials. Chaining two of them with `&&` is fine.
 - Whoever edits a file runs the narrowest test covering it and lints only that file. Never run the full suite; CI does that.
 - Every dispatch prompt names the worktree path and branch, and says not to delegate further.
 

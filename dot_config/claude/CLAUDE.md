@@ -68,7 +68,7 @@ git-spice (branch stacking) is installed on every machine. Always call it as `gi
 
 ## Git and gh in the Sandbox
 
-`git fetch`, `git pull`, `git push`, `git ls-remote`, `git-spice` and `gh` run outside the Bash sandbox, but only when the Bash call contains nothing else. Any other command in the call puts the whole call back in the sandbox, where SSH and `gh` have no credentials and fail.
+`git fetch`, `git push`, `git ls-remote`, `git-spice` and `gh` run outside the Bash sandbox, but only when the Bash call contains nothing else. Any other command in the call puts the whole call back in the sandbox, where SSH and `gh` have no credentials and fail.
 
 - Run each of these as its own Bash call: `git push -u origin feature/x`, not `cd repo && git push ...`.
 - Do not use `git -C <path>` with them. To change folders, run `cd` in an earlier Bash call.

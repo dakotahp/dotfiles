@@ -40,7 +40,7 @@
         "{{ .chezmoi.homeDir }}/.docker/config.json"
       ]
     },
-    "excludedCommands": ["git fetch *", "git pull *", "git push *", "git ls-remote *", "git-spice *", "obsidian", "circleci", "yarn install", "gh *"]
+    "excludedCommands": ["git fetch *", "git push *", "git ls-remote *", "git-spice *", "obsidian", "circleci", "yarn install", "gh *"]
   },
   "permissions": {
     "defaultMode": "auto",
@@ -59,7 +59,6 @@
       "Bash(git rev-parse:*)",
       "Bash(git rev-list:*)",
       "Bash(git ls-tree:*)",
-      "Bash(git fetch:*)",
       "Bash(git add:*)",
       "Bash(git switch:*)",
       "Bash(git checkout -b:*)",
