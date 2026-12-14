@@ -66,6 +66,16 @@ git-spice (branch stacking) is installed on every machine. Always call it as `gi
 - In a stack, open and update PRs with `git-spice branch submit --draft` instead of `gh pr create`, so each PR targets its parent branch.
 - Never run `git-spice stack merge` or `git-spice downstack merge`. Merging is mine.
 
+## Git and gh in the Sandbox
+
+`git fetch`, `git pull`, `git push`, `git ls-remote`, `git-spice` and `gh` run outside the Bash sandbox, but only when the Bash call contains nothing else. Any other command in the call puts the whole call back in the sandbox, where SSH and `gh` have no credentials and fail.
+
+- Run each of these as its own Bash call: `git push -u origin feature/x`, not `cd repo && git push ...`.
+- Do not use `git -C <path>` with them. To change folders, run `cd` in an earlier Bash call.
+- Do not pipe their output into another command. Use `gh --jq` instead of `| jq`. A `2>&1` redirect is fine.
+- Joining two of these commands with `&&` is fine. Joining one to any other command is not.
+- If one fails with "Operation not permitted" or "Host key verification failed", fix the shape of the call before you retry with the sandbox off.
+
 ## Claude Code Config
 
 `~/.config/claude/` is managed by chezmoi. Edit skills, agents, settings and this file in `~/.local/share/chezmoi/dot_config/claude/`, never the deployed copy. The sandbox blocks writes there.

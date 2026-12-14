@@ -24,7 +24,8 @@ Without a planner, ask the user.
 
 ## Standing rules
 
-- Keep `git commit` and `git push` in their own Bash calls, so a gated command does not stall a chain. `cd <repo> && <allowlisted command>` is fine.
+- Keep `git commit` and `git push` in their own Bash calls, so a gated command does not stall a chain. `cd <repo> && <allowlisted command>` is fine for other commands.
+- Run `git fetch`, `git pull`, `git push`, `git-spice` and `gh` as Bash calls that contain nothing else: no `cd`, no `git -C`, no pipe. Any other command in the call keeps it in the sandbox, where SSH and `gh` have no credentials. Chaining two of them with `&&` is fine.
 - Whoever edits a file runs the narrowest test covering it and lints only that file. Never run the full suite; CI does that.
 - Every dispatch prompt names the worktree path and branch, and says not to delegate further.
 
@@ -38,18 +39,16 @@ Without a planner, ask the user.
 
 **Stack setup** (stacked mode only):
 
+Run `git symbolic-ref --short refs/remotes/origin/HEAD` and use the name after `origin/` as `<trunk>`. Then run each line below as its own Bash call:
+
 ```bash
-trunk=$(git symbolic-ref --short refs/remotes/origin/HEAD | sed 's|^origin/||')
 git fetch origin <parent>
 git switch --no-track -C feature/<slug> origin/<parent>
-git-spice repo init --trunk "$trunk" --remote origin
-git-spice branch track <parent> --base "$trunk"
-git-spice branch track feature/<slug> --base <parent>
+git-spice repo init --trunk <trunk> --remote origin && git-spice branch track <parent> --base <trunk> && git-spice branch track feature/<slug> --base <parent>
 git branch --unset-upstream 2>/dev/null || true
-git config spice.submit.navigationCommentSync downstack
 ```
 
-Run `git fetch origin <parent>` as its own Bash call, with nothing before it on the line. The sandbox exclusion for `git fetch` likely matches only a command that starts with it, so a fetch inside a longer block can stay sandboxed and fail on SSH remotes.
+Shell variables do not carry over between Bash calls, so write the trunk name into the command. `spice.submit.navigationCommentSync` is already `downstack` in the global git config. Do not set it with `git config`: a worktree session cannot write the shared `.git/config`.
 
 `--no-track` matters: a plain `-C` from `origin/<parent>` sets the branch's upstream to the parent's remote branch. git-spice pushes to a branch's upstream, so this ticket's commits would land on the parent's PR. The first `git-spice branch submit` creates `origin/feature/<slug>`. Do not use `git reset --hard`; a permission rule denies it.
 
@@ -58,8 +57,11 @@ Skip `branch track <parent>` if `git-spice log short` already lists it. If the p
 Tracking does not link the parent's open PR, so the stack comment on this PR would not name it. If `git-spice log short` shows the parent without a `(#<n>)`, link it:
 
 ```bash
-[ "$(git rev-parse <parent>)" = "$(git rev-parse origin/<parent>)" ] && git-spice branch submit --branch <parent> --no-prompt --force
+git rev-parse <parent> origin/<parent>
+git-spice branch submit --branch <parent> --no-prompt --force
 ```
+
+Run the first line, then the second as its own Bash call, and only when the two hashes match.
 
 With the SHAs equal this pushes nothing; `--force` only skips the "outdated branch" check when trunk has moved. If the SHAs differ, skip it and tell the user. Never push or restack another session's branch.
 
@@ -190,7 +192,7 @@ gh api graphql -f query='mutation($id: ID!) { minimizeComment(input: {subjectId:
 
 ### Rebasing
 
-Rebase, never merge: `git fetch origin <baseRefName>` then `git rebase origin/<baseRefName>`. In stacked mode, run `git-spice repo sync`, `git-spice branch restack`, `git-spice branch submit --no-prompt` on every poll, since GitHub often misses a moved parent. Restack only this branch.
+Rebase, never merge: `git fetch origin <baseRefName>`, then `git rebase origin/<baseRefName>` in a separate Bash call. In stacked mode, run `git-spice repo sync`, `git-spice branch restack`, `git-spice branch submit --no-prompt` on every poll, since GitHub often misses a moved parent. Restack only this branch.
 
 Keep both sides of a conflict and regenerate lockfiles. Then re-run the prove statement commands. Push with `--force-with-lease` (or `git-spice branch submit`), never `--force`. If the push is rejected, stop and tell the user. If a resolution needs intent you lack, abort the rebase (`git rebase --abort`, or `git-spice rebase abort`) and tell the user which files conflicted and what each side wanted.
 
