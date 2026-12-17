@@ -207,7 +207,7 @@ function depth(n) {
 function isMetFor(t, depN) {
   const dep = byN.get(depN);
   const s = status.get(dep.id);
-  return (t.afterDeploy || dep.external) ? s === "Done" : (s === "In Review" || s === "Done");
+  return (t.afterDeploy || dep.external || dep.resultOnly) ? s === "Done" : (s === "In Review" || s === "Done");
 }
 function isReady(t) {
   return !t.external && status.get(t.id) === "Not started" && t.needs.every(d => isMetFor(t, d));
@@ -240,7 +240,10 @@ function waveCopy(count) {
   return Array.from({ length: count }, (_, i) => {
     if (i === 0) return ["Wave 1", "Start now, all in parallel"];
     const inWave = TICKETS.filter(t => depth(t.n) === i);
-    const label = inWave.length && inWave.every(t => t.afterDeploy) ? "After deploy to production" : "After wave " + i + " PRs open";
+    const needsResult = inWave.some(t => t.needs.some(d => byN.get(d).resultOnly));
+    const label = inWave.length && inWave.every(t => t.afterDeploy) ? "After deploy to production"
+      : needsResult ? "After each ticket's needs are met"
+      : "After wave " + i + " PRs open";
     return ["Wave " + (i + 1), label];
   });
 }
@@ -282,7 +285,7 @@ function buildColumns() {
     kind.textContent = t.kind;
     if (t.kind === "customer-facing") kind.classList.add("customer");
     a.querySelector(".needs").textContent = t.needs.length
-      ? "needs " + t.needs.map(d => byN.get(d).external ? byN.get(d).id + " merged" : "#" + d).join(", ") + (t.afterDeploy ? " deployed" : "")
+      ? "needs " + t.needs.map(d => byN.get(d).external ? byN.get(d).id + " merged" : "#" + d + (byN.get(d).resultOnly ? " done" : "")).join(", ") + (t.afterDeploy ? " deployed" : "")
       : "needs nothing";
     a.addEventListener("mouseenter", () => focusOn(n));
     a.addEventListener("mouseleave", clearFocus);

@@ -29,6 +29,7 @@ One entry per TRD ticket: `{ n, id, title, kind, needs }`.
 - `kind` is the layer or role: `foundation`, `refactor`, `frontend`, `docs`, `qa`, or `customer-facing`. Only `customer-facing` gets the accent color. Use it only for the tickets that deliver what the customer asked for.
 - `needs` lists the **direct** dependencies only, as TRD numbers. It must match the tracker's "blocked by" relations exactly.
 - `afterDeploy: true` on a ticket that waits for its needs to be deployed, not just to have open PRs.
+- `resultOnly: true` on a ticket whose result later tickets need, not its code, such as a trial, a spike or an evaluation. It counts as met only when Done. Say so in one sentence in `intro`.
 - `status` is optional. Set it to the tracker's current state, so the first frame is correct before live statuses load.
 
 An external prerequisite from another project gets `external: true`, `kind: "external"`, and an unused number above the TRD's tickets, e.g. `90`. It draws dashed, is left out of the counts, and counts as met only when Done, because it must merge.
@@ -40,7 +41,7 @@ The vertical order of cards, read top to bottom within each column. It is the on
 ## Rules the page applies
 
 - A ticket's wave is its depth: 0 with no needs, otherwise 1 + the deepest need. Columns always match the real graph.
-- **Ready** means the ticket is Not started and every ticket it needs is In Review or Done. That mirrors the TRD's rule that work stacks on an open PR. With `afterDeploy`, or for an external need, the need must be Done.
+- **Ready** means the ticket is Not started and every ticket it needs is In Review or Done. That mirrors the TRD's rule that work stacks on an open PR. With `afterDeploy`, or for an external or `resultOnly` need, the need must be Done.
 - Statuses are `Not started`, `In Progress`, `In Review` and `Done`. Map the tracker's states onto these four.
 
 ## Publish and seed
