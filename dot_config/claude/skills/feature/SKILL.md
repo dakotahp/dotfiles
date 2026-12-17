@@ -139,6 +139,23 @@ You may find a gap in the spec that changes behavior for every account, not only
 
 Dispatch `feature-prove-verifier` with the contents of `.claude/prove_statements.md`. On a failure, fix and re-dispatch.
 
+## Step 6b: Hotspot check
+
+Run this only in a Ruby repo whose `Gemfile.lock` lists `rubycritic`. From the worktree root:
+
+```bash
+ruby ~/.config/claude/skills/feature/hotspots.rb origin/<base>
+```
+
+The script compares each changed Ruby file outside tests at the merge base and at HEAD, and labels it with a rule. Act on the rule. Ignore everything else RubyCritic reports, and never change code only to raise a grade.
+
+- **Rule 1, new file graded D or F:** this branch wrote the debt, so fix it now. Split the complex methods it names into smaller methods or a small class. Keep behavior the same.
+- **Rule 2, existing file made worse:** change how the new code fits in. Move the logic this branch added out of the complex method into a new method or class that it calls. Where it names a new duplicate, make both copies share one rule.
+- **Rule 3, old F file:** do not refactor it yet. Send the planner (the user, without one) one proposal: a small group of like-kind logic near this change that could move into its own class, which methods, and whether it fits this PR or a follow-up ticket. Prefer this PR when the move is small and the tests cover it. Continue without waiting. Make the move only if they agree, as its own commit.
+- **OK:** nothing.
+
+After a Rule 1 or 2 change, run the tests and lint for the files you changed, then the check again. Stop after one round. A file that still matches Rule 1 or 2 goes in the PR with the reason.
+
 ## Step 7: Cold review
 
 Dispatch `feature-adversarial-reviewer` with only `origin/<base>`, and no plan, spec, or intent. Fix every Critical and High finding, use judgment on Medium, and give a reason for any you reject. Test what you change.

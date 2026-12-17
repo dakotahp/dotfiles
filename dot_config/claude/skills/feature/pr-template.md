@@ -101,6 +101,7 @@ Explain how the change works, at the level of the design first.
 - Then, if it helps, a short list of the main parts: which piece does what, and how they connect. Name a class, file, or endpoint only where the name helps the reviewer find it.
 - Do not open with a list of identifiers, types, and value ranges. The reviewer loses the overall idea in the detail.
 - Assume the reviewer does not know this area of the code well. Pick the details that help them follow the approach, and leave out the rest.
+- When the hotspot check left a file at Rule 1 or 2, or flagged a Rule 3 file, end with one line per file: the file, its grade before and after, and what was done or proposed.
 
 Weak opening:
 
