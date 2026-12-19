@@ -162,10 +162,12 @@
       {
         "matcher": "startup|resume|clear|compact",
         "hooks": [
+{{- if .dev_computer }}
           {
             "type": "command",
             "command": "env -u CLAUDE_PROJECT_DIR prove_it hook claude:SessionStart"
           },
+{{- end }}
 {{- if .work_computer }}
           {
             "type": "command",
@@ -178,7 +180,8 @@
           }
         ]
       }
-    ],
+    ]
+{{- if .dev_computer }},
     "PreToolUse": [
       {
         "hooks": [
@@ -238,6 +241,7 @@
         ]
       }
     ]
+{{- end }}
   },
   "enabledPlugins": {
     "frontend-design@claude-plugins-official": true,
