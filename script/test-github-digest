@@ -1,0 +1,483 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034
+set -uo pipefail
+
+cd "$(dirname "$0")/.." || exit 1
+
+failures=0
+work=$(mktemp -d "${TMPDIR:-/tmp}/github-digest.XXXXXX") || exit 1
+trap 'rm -rf "$work"' EXIT
+
+GITHUB_DIGEST_ENV=/dev/null
+CI_TIMEOUT_SECONDS=0 CI_START_GRACE_SECONDS=0 POLL_SECONDS=0 AFTER_MERGE_SECONDS=0 PUBLISH_RETRY_SECONDS=0
+# shellcheck source=/dev/null
+source dot_local/bin/executable_github-digest || exit 1
+
+assert_equal() {
+  local name=$1 expected=$2 actual=$3
+  [[ $expected == "$actual" ]] && return
+  failures=$((failures + 1))
+  printf 'FAIL %s\n  expected: %s\n  actual:   %s\n' "$name" "$expected" "$actual"
+}
+
+commit() {
+  jq -n --arg login "$1" --arg body "$2" '{authors: [{login: $login}], messageHeadline: "Bump", messageBody: $body}'
+}
+
+pull_request() {
+  local author=$1 path=$2
+  shift 2
+  printf '%s\n' "$@" | jq -s --arg author "$author" --arg path "$path" \
+    '{number: 7, title: "Bump puma", url: "https://github.com/me/app/pull/7", baseRefName: "main",
+      author: {login: $author}, files: [{path: $path}], commits: .}'
+}
+
+BOT="dependabot[bot]"
+PATCH_BODY=$'Bumps [puma](https://github.com/puma/puma) from 8.2.0 to 8.2.1.\n- [Commits](https://github.com/puma/puma/compare/v8.2.0...v8.2.1)\n\n---\nupdated-dependencies:\n- dependency-name: puma\n  dependency-version: 8.2.1\n...'
+GROUP_BODY=$'Bumps the all group with 2 updates: [puma](https://x) and [rack](https://y).\n\nUpdates `puma` from 8.2.0 to 8.2.1\n- [Commits](https://x)\n\nUpdates `rack` from 3.1.0 to 4.0.0\n\n---\nupdated-dependencies:\n- dependency-name: puma\n- dependency-name: rack\n...'
+HIDDEN_BODY=$'Bumps the all group with 2 updates.\n\nUpdates `puma` from 8.2.0 to 8.2.1\n\n---\nupdated-dependencies:\n- dependency-name: puma\n- dependency-name: rack\n...'
+REPEATED_BODY=$'Bumps the all group with 2 updates.\n\nUpdates `puma` from 8.2.0 to 8.2.1\n\nUpdates `puma` from 8.1.0 to 8.2.1\n\n---\nupdated-dependencies:\n- dependency-name: puma\n- dependency-name: rack\n...'
+UNREADABLE_BODY=$'Bumps the all group with 1 update.\n\nUpdates `puma` from 8.2.0 to 8.2.1\n\nUpdates `puma` from `abc1234` to `def5678`\n\n---\nupdated-dependencies:\n- dependency-name: puma\n...'
+LABELED_MAJOR_BODY=$'Bumps [puma](https://x) from 8.2.0 to 8.2.1.\n\n---\nupdated-dependencies:\n- dependency-name: puma\n  update-type: version-update:semver-major\n...'
+SAFE_GROUP_BODY=$'Bumps the all group with 2 updates in the / directory: [@types/node](https://x) and [example.com/go/v3](https://y).\n\nUpdates `@types/node` from 8.2.0 to 8.2.1\n\nUpdates `example.com/go/v3` from 3.1.0 to 3.2.0\n\n---\nupdated-dependencies:\n- dependency-name: "@types/node"\n- dependency-name: example.com/go/v3\n...'
+
+test_version_change() {
+  local old new expected
+  while read -r old new expected; do
+    assert_equal "version_change $old $new" "$expected" "$(version_change "$old" "$new")"
+  done <<'EOF'
+8.2.0 8.2.1 patch
+1.249.0 1.250.0 minor
+21.1.0 22.0.0 major
+0.1.29 0.1.30 patch
+0.18.2 0.19.0 major
+5 6 major
+v1.0.295 v1.0.298 patch
+8.1.3 8.1.3.1 patch
+8.2.1 8.2.0 unknown
+2.0.0 2.1.0-beta.1 unknown
+abc def unknown
+EOF
+}
+
+test_block_reason() {
+  local patch
+  patch=$(commit "$BOT" "$PATCH_BODY")
+  assert_equal "safe patch bump" "" \
+    "$(block_reason "$(pull_request app/dependabot Gemfile.lock "$patch")")"
+  assert_equal "lockfile in a folder" "" \
+    "$(block_reason "$(pull_request app/dependabot web/package-lock.json "$patch")")"
+  assert_equal "Rust lockfile" "" \
+    "$(block_reason "$(pull_request app/dependabot Cargo.lock "$patch")")"
+  assert_equal "Go module file" "" \
+    "$(block_reason "$(pull_request app/dependabot go.sum "$patch")")"
+  assert_equal "PR from a person" "not from Dependabot" \
+    "$(block_reason "$(pull_request someone Gemfile.lock "$patch")")"
+  assert_equal "extra commit by a person" "has commits that Dependabot did not write" \
+    "$(block_reason "$(pull_request app/dependabot Gemfile.lock "$patch" "$(commit someone "")")")"
+  assert_equal "changes app code" "changes app/models/user.rb" \
+    "$(block_reason "$(pull_request app/dependabot app/models/user.rb "$patch")")"
+  assert_equal "group with one major bump" "major version" \
+    "$(block_reason "$(pull_request app/dependabot Gemfile.lock "$(commit "$BOT" "$GROUP_BODY")")")"
+  assert_equal "group that hides one version" "cannot read the version change" \
+    "$(block_reason "$(pull_request app/dependabot Gemfile.lock "$(commit "$BOT" "$HIDDEN_BODY")")")"
+  assert_equal "safe group" "" \
+    "$(block_reason "$(pull_request app/dependabot go.mod "$(commit "$BOT" "$SAFE_GROUP_BODY")")")"
+  assert_equal "repeated name hides another version" "cannot read the version change" \
+    "$(block_reason "$(pull_request app/dependabot Gemfile.lock "$(commit "$BOT" "$REPEATED_BODY")")")"
+  assert_equal "one version line cannot be read" "cannot read the version change" \
+    "$(block_reason "$(pull_request app/dependabot Gemfile.lock "$(commit "$BOT" "$UNREADABLE_BODY")")")"
+  assert_equal "Dependabot says major" "major version" \
+    "$(block_reason "$(pull_request app/dependabot Gemfile.lock "$(commit "$BOT" "$LABELED_MAJOR_BODY")")")"
+  assert_equal "workflow file" "" \
+    "$(block_reason "$(pull_request app/dependabot .github/workflows/ci.yml "$patch")")"
+  assert_equal "no version in the message" "cannot read the version change" \
+    "$(block_reason "$(pull_request app/dependabot Gemfile.lock "$(commit "$BOT" "Bumps things.")")")"
+  assert_equal "bad data" "cannot read the pull request" "$(block_reason "not json")"
+}
+
+fake_gh() {
+  fake="$work/fake-$RANDOM$RANDOM"
+  mkdir -p "$fake"
+  export fake
+  pull_request app/dependabot Gemfile.lock "$(commit "$BOT" "$PATCH_BODY")" >"$fake/pr.json"
+  echo '{"allow_merge_commit": true, "allow_squash_merge": true}' >"$fake/repo.json"
+  echo '{"behind_by": 0}' >"$fake/compare.json"
+  checks abc SUCCESS >"$fake/ci-1.json"
+}
+
+checks() {
+  local sha=$1
+  shift
+  printf '%s\n' "$@" | jq -R . | jq -s --arg sha "$sha" '{headRefOid: $sha, statusCheckRollup:
+    [to_entries[] | select(.value != "") | {__typename: "CheckRun", name: "job\(.key + 1)",
+      status: (if .value == "RUNNING" then "IN_PROGRESS" else "COMPLETED" end),
+      conclusion: (if .value == "RUNNING" then "" else .value end)}]}'
+}
+
+gh() {
+  echo "$*" >>"$fake/calls"
+  local n
+  case "$*" in
+  --version) cat "$fake/version" 2>/dev/null || echo "gh version 2.53.0 (2024-07-17)" ;;
+  "pr view"*"--json state"*) cat "$fake/state.json" 2>/dev/null || echo '{"state": "OPEN"}' ;;
+  "pr view"*statusCheckRollup*)
+    n=$(($(cat "$fake/ci-count" 2>/dev/null || echo 0) + 1))
+    echo "$n" >"$fake/ci-count"
+    while ((n > 1)) && [[ ! -f $fake/ci-$n.json ]]; do n=$((n - 1)); done
+    [[ -s $fake/ci-$n.json ]] && cat "$fake/ci-$n.json"
+    ;;
+  "pr view"*)
+    if [[ -f $fake/pr-seen && -f $fake/pr-2.json ]]; then cat "$fake/pr-2.json" && return; fi
+    touch "$fake/pr-seen"
+    [[ -s $fake/pr.json ]] && cat "$fake/pr.json"
+    ;;
+  "pr update-branch"*) [[ ! -f $fake/update-error ]] || { cat "$fake/update-error" >&2 && return 1; } ;;
+  "pr merge"*) [[ ! -f $fake/merge-error ]] || { cat "$fake/merge-error" >&2 && return 1; } ;;
+  "api repos/me/app/compare/main..."*) cat "$fake/compare-${2##*...}.json" 2>/dev/null || cat "$fake/compare.json" ;;
+  "api repos/me/app") cat "$fake/repo.json" ;;
+  "api user") [[ ! -f $fake/logged-out ]] && echo '{"login": "me"}' ;;
+  "api --paginate notifications") cat "$fake/notifications.json" ;;
+  "api -X PATCH notifications/threads/"*) ;;
+  "search prs"*dependabot*) cat "$fake/bumps.json" ;;
+  "search prs"*fix/gem-advisories*) cat "$fake/advisories.json" ;;
+  *) return 1 ;;
+  esac
+}
+
+outcome() {
+  process_pr me/app 7 | jq -r '"\(.result): \(.reason)"'
+}
+
+test_process_pr_merges() {
+  fake_gh
+  checks old SUCCESS >"$fake/ci-1.json"
+  checks new RUNNING SUCCESS >"$fake/ci-2.json"
+  checks new SUCCESS NEUTRAL SKIPPED >"$fake/ci-3.json"
+  echo '{"behind_by": 1}' >"$fake/compare-old.json"
+  MERGE=1
+  local result CI_TIMEOUT_SECONDS=5 CI_START_GRACE_SECONDS=5
+  result=$(process_pr me/app 7)
+  assert_equal "merged result" "merged me/app 7 Bump puma https://github.com/me/app/pull/7" \
+    "$(jq -r '"\(.result) \(.repo) \(.number) \(.title) \(.url)"' <<<"$result")"
+  assert_equal "rebases, then merges the commit that CI checked" \
+    $'pr update-branch 7 -R me/app --rebase\npr merge 7 -R me/app --merge --match-head-commit new' \
+    "$(grep -E '^pr (update|merge)' "$fake/calls")"
+}
+
+test_process_pr_waits_for_the_rebase() {
+  fake_gh
+  MERGE=1
+  echo '{"behind_by": 2}' >"$fake/compare.json"
+  assert_equal "old commit with green CI" "needs_you: the rebase did not finish" "$(outcome)"
+  assert_equal "old commit is not merged" "" "$(grep '^pr merge' "$fake/calls")"
+}
+
+test_process_pr_waits_for_late_jobs() {
+  fake_gh
+  MERGE=1
+  checks abc SUCCESS >"$fake/ci-1.json"
+  checks abc SUCCESS RUNNING >"$fake/ci-2.json"
+  checks abc SUCCESS FAILURE >"$fake/ci-3.json"
+  local CI_TIMEOUT_SECONDS=5
+  assert_equal "job that starts after the others" "needs_you: CI failed: job2" "$(outcome)"
+}
+
+test_process_pr_refuses() {
+  MERGE=1
+  fake_gh && checks abc SUCCESS CANCELLED >"$fake/ci-1.json"
+  assert_equal "cancelled check" "needs_you: CI failed: job2" "$(outcome)"
+  fake_gh && checks abc "" >"$fake/ci-1.json"
+  assert_equal "no checks" "needs_you: no CI ran" "$(outcome)"
+  fake_gh && checks abc SKIPPED >"$fake/ci-1.json"
+  assert_equal "only skipped checks" "needs_you: no CI ran" "$(outcome)"
+  fake_gh && checks abc RUNNING >"$fake/ci-1.json"
+  assert_equal "slow CI" "needs_you: CI took too long" "$(outcome)"
+  fake_gh && echo "X Cannot update PR branch due to conflicts" >"$fake/update-error"
+  assert_equal "conflict" "needs_you: conflict, Dependabot will rebase it" "$(outcome 2>/dev/null)"
+  fake_gh && : >"$fake/ci-1.json"
+  assert_equal "network lost" "needs_you: cannot read CI" "$(CI_TIMEOUT_SECONDS=5 && outcome)"
+  assert_equal "network lost, no merge" "" "$(grep '^pr merge' "$fake/calls")"
+  fake_gh && echo "GraphQL: Head branch was modified. Review and try the merge again." >"$fake/merge-error"
+  assert_equal "pushed during the run" "needs_you: changed during the run" "$(outcome 2>/dev/null)"
+  fake_gh && echo '{"message": "API rate limit exceeded"}' >"$fake/repo.json"
+  assert_equal "repo settings cannot be read" "needs_you: cannot read the repository settings" "$(outcome)"
+  assert_equal "repo settings cannot be read, no merge" "" "$(grep '^pr merge' "$fake/calls")"
+  fake_gh && : >"$fake/pr.json"
+  assert_equal "PR cannot be read" "needs_you: cannot read the pull request" "$(outcome)"
+  fake_gh && pull_request app/dependabot app/x.rb "$(commit "$BOT" "$PATCH_BODY")" >"$fake/pr.json"
+  assert_equal "blocked by the rules" "needs_you: changes app/x.rb" "$(outcome)"
+  assert_equal "blocked, no rebase" "" "$(grep -E '^pr (update|merge)' "$fake/calls")"
+}
+
+test_process_pr_flapping_network() {
+  fake_gh
+  MERGE=1
+  local i
+  for i in 2 4 6 8 10 12; do
+    : >"$fake/ci-$i.json"
+    checks abc SUCCESS >"$fake/ci-$((i + 1)).json"
+  done
+  assert_equal "network that comes and goes" "needs_you: CI took too long" "$(outcome)"
+  assert_equal "network that comes and goes, stops at the deadline" 2 "$(cat "$fake/ci-count")"
+}
+
+test_process_pr_new_commit_between_polls() {
+  fake_gh
+  MERGE=1
+  checks new RUNNING >"$fake/ci-2.json"
+  checks abc SUCCESS >"$fake/ci-3.json"
+  checks new SUCCESS >"$fake/ci-4.json"
+  checks new SUCCESS >"$fake/ci-5.json"
+  local CI_TIMEOUT_SECONDS=5
+  assert_equal "new commit between polls" "merged: " "$(outcome)"
+  assert_equal "merges only a commit that was green twice" 5 "$(cat "$fake/ci-count")"
+}
+
+test_process_pr_commit_status() {
+  fake_gh
+  MERGE=1
+  jq -n '{headRefOid: "abc", statusCheckRollup: [{__typename: "StatusContext", context: "deploy", state: "FAILURE"}]}' >"$fake/ci-1.json"
+  assert_equal "failed commit status" "needs_you: CI failed: deploy" "$(outcome)"
+  jq -n '{headRefOid: "abc", statusCheckRollup: [{context: "a", state: "SUCCESS"}, {context: "deploy", state: "EXPECTED"}]}' >"$fake/ci-1.json"
+  assert_equal "commit status that did not start" "needs_you: CI took too long" "$(outcome)"
+}
+
+test_process_pr_lost_answer() {
+  fake_gh
+  MERGE=1
+  echo "EOF" >"$fake/merge-error"
+  echo '{"state": "MERGED"}' >"$fake/state.json"
+  assert_equal "merged, but the answer was lost" "merged: " "$(outcome 2>/dev/null)"
+}
+
+test_process_pr_run_time_limit() {
+  fake_gh
+  MERGE=1
+  local RUN_TIMEOUT_SECONDS=0
+  assert_equal "no time left" "needs_you: no time left, the next run tries again" "$(outcome)"
+  assert_equal "no time left, no rebase" "" "$(grep -E '^pr (update|merge)' "$fake/calls")"
+}
+
+test_process_pr_checks_again_after_ci() {
+  fake_gh
+  MERGE=1
+  pull_request app/dependabot Gemfile.lock "$(commit "$BOT" "$PATCH_BODY")" "$(commit someone "")" >"$fake/pr-2.json"
+  assert_equal "commit added while CI ran" "needs_you: has commits that Dependabot did not write" "$(outcome)"
+  assert_equal "commit added while CI ran, no merge" "" "$(grep '^pr merge' "$fake/calls")"
+}
+
+test_process_pr_merge_method() {
+  MERGE=1
+  fake_gh && echo '{"allow_merge_commit": false, "allow_squash_merge": true}' >"$fake/repo.json"
+  outcome >/dev/null
+  assert_equal "squash when merge commits are off" "pr merge 7 -R me/app --squash --match-head-commit abc" \
+    "$(grep '^pr merge' "$fake/calls")"
+}
+
+test_process_pr_without_merge() {
+  fake_gh
+  MERGE=0
+  assert_equal "practice run" "would_merge: " "$(outcome)"
+  assert_equal "practice run changes nothing" "" "$(grep -vE '^(pr view|api repos)' "$fake/calls")"
+}
+
+notification() {
+  jq -n --arg id "$1" --arg repo "$2" --arg reason "$3" --arg title "$4" --arg url "$5" \
+    '{$id, $reason, repository: {full_name: $repo, owner: {login: ($repo | split("/")[0])}},
+      subject: {$title, url: (if $url == "" then null else $url end), type: "PullRequest"}}'
+}
+
+fake_account() {
+  fake_gh
+  OWNER=me SKIP_OWNERS="work-org"
+  {
+    notification 1 me/app review_requested "Bump puma" https://api.github.com/repos/me/app/pulls/7
+    notification 2 me/site mention "Broken link" https://api.github.com/repos/me/site/issues/3
+    notification 3 work-org/app author "Secret work" https://api.github.com/repos/work-org/app/pulls/1
+    notification 4 other/lib mention "Release plan" https://api.github.com/repos/other/lib/issues/9
+    notification 5 other/lib subscribed "Ideas" ""
+  } | jq -s . >"$fake/notifications.json"
+  jq -n '[{number: 7, repository: {nameWithOwner: "me/app"}, createdAt: "2026-12-01T00:00:00Z"}]' >"$fake/bumps.json"
+  jq -n '[{number: 5, repository: {nameWithOwner: "me/app"}, title: "Update gems", url: "https://github.com/me/app/pull/5",
+    author: {login: "github-actions[bot]"}},
+    {number: 6, repository: {nameWithOwner: "me/app"}, title: "Fake update", url: "https://github.com/me/app/pull/6",
+    author: {login: "stranger"}}]' \
+    >"$fake/advisories.json"
+}
+
+test_clean_title() {
+  assert_equal "markdown and line breaks" "a b c link (x) d" "$(clean_title $'a\nb `c` [link](x) <d>\\')"
+  assert_equal "Obsidian syntax" "a b c tag d #12 e" "$(clean_title 'a %%b ==c #tag $d$ #12 e')"
+  assert_equal "long title" 120 "$(clean_title "$(printf 'x%.0s' {1..300})" | jq -Rr length)"
+}
+
+test_digest() {
+  fake_account
+  local digest
+  digest=$(main --merge)
+  assert_equal "digest body" '## Merged
+- [Bump puma](https://github.com/me/app/pull/7) in me/app
+
+## Needs you
+- [Update gems](https://github.com/me/app/pull/5) in me/app: security update, can block other bumps
+- [Broken link](https://github.com/me/site/issues/3) in me/site: mention
+
+## Other repos
+- [Release plan](https://github.com/other/lib/issues/9) in other/lib: mention
+- [Ideas](https://github.com/other/lib) in other/lib: subscribed' "$(sed '1,/^---$/d' <<<"$digest")"
+  assert_equal "digest has a UTC time" 1 "$(grep -cE '^updated: 20[0-9-]+T[0-9:]+Z$' <<<"$digest")"
+  assert_equal "marks only the merged PR as read" "api -X PATCH notifications/threads/1" \
+    "$(grep PATCH "$fake/calls")"
+  assert_equal "never merges the security PR" "" "$(grep -E '^pr .* 5 ' "$fake/calls")"
+}
+
+test_digest_practice_run() {
+  fake_account
+  local digest
+  digest=$(main)
+  assert_equal "practice run section" "- [Bump puma](https://github.com/me/app/pull/7) in me/app" \
+    "$(sed -n '/^## Would merge if CI passes$/,/^$/p' <<<"$digest" | sed -n 2p)"
+  assert_equal "practice run changes nothing on GitHub" "" \
+    "$(grep -E 'PATCH|^pr (update|merge)' "$fake/calls")"
+}
+
+test_digest_empty() {
+  fake_account
+  echo '[]' | tee "$fake/notifications.json" "$fake/bumps.json" >"$fake/advisories.json"
+  assert_equal "empty sections" 3 "$(main --merge | grep -c '^- None$')"
+}
+
+test_digest_long_list() {
+  fake_account
+  for i in $(seq 1 14); do
+    notification "$i" other/lib mention "Issue $i" "https://api.github.com/repos/other/lib/issues/$i"
+  done | jq -s . >"$fake/notifications.json"
+  local digest
+  digest=$(main)
+  assert_equal "long list is cut" 10 "$(grep -c 'other/lib/issues' <<<"$digest")"
+  assert_equal "long list says how many more" 1 "$(grep -c '^- and 4 more$' <<<"$digest")"
+}
+
+test_digest_cleans_reasons() {
+  fake_account
+  pull_request app/dependabot $'x\n## Merged\n- [Click](https://evil.example)' "$(commit "$BOT" "$PATCH_BODY")" >"$fake/pr.json"
+  local digest
+  digest=$(main)
+  assert_equal "file name cannot add a section" 0 "$(grep -c '^## Merged' <<<"$digest")"
+  assert_equal "file name cannot add a link" 0 "$(grep -c '\[Click\]' <<<"$digest")"
+}
+
+test_digest_bad_data() {
+  fake_account
+  notification 9 other/lib mention "" "" | jq '[.subject.title = null]' >"$fake/notifications.json"
+  assert_equal "missing title" 1 "$(main | grep -c '^- \[Untitled\](https://github.com/other/lib)')"
+  echo '[{"id": "9"}]' >"$fake/notifications.json"
+  local digest status=0
+  digest=$(main 2>/dev/null) || status=$?
+  assert_equal "digest cannot be built, status" 1 "$status"
+  assert_equal "digest cannot be built, reason" "The job failed: cannot build the digest" "$(tail -1 <<<"$digest")"
+}
+
+test_old_gh() {
+  fake_account
+  echo "gh version 2.45.0 (2025-07-18 Ubuntu 2.45.0-1ubuntu0.3)" >"$fake/version"
+  local digest status=0
+  digest=$(main --merge 2>/dev/null) || status=$?
+  assert_equal "old gh status" 1 "$status"
+  assert_equal "old gh reason" "The job failed: gh is too old, it must be 2.53.0 or newer" "$(tail -1 <<<"$digest")"
+}
+
+test_digest_failure() {
+  fake_account
+  touch "$fake/logged-out"
+  local digest status=0 LOGIN_TIMEOUT_SECONDS=0
+  digest=$(main --merge 2>/dev/null) || status=$?
+  assert_equal "logged out status" 1 "$status"
+  assert_equal "logged out reason" 1 "$(grep -c '^The job failed: cannot reach GitHub, or gh is not logged in$' <<<"$digest")"
+  fake_account
+  rm "$fake/bumps.json"
+  status=0
+  digest=$(main --merge 2>/dev/null) || status=$?
+  assert_equal "search failed status" 1 "$status"
+  assert_equal "search failed reason" 1 "$(grep -c '^The job failed: cannot read the pull requests$' <<<"$digest")"
+  fake_account
+  rm "$fake/advisories.json"
+  assert_equal "security search failed" "The job failed: cannot read the security pull requests" "$(main 2>/dev/null | tail -1)"
+  fake_account
+  rm "$fake/notifications.json"
+  assert_equal "notifications failed" "The job failed: cannot read the notifications" "$(main 2>/dev/null | tail -1)"
+}
+
+curl() {
+  local config body body_argument=${*: -1}
+  config=$(cat)
+  body=$(cat "${body_argument#@}")
+  echo "$*" >>"$fake/curl-args"
+  echo "$config" >>"$fake/curl-config"
+  jq -c . <<<"$body" >>"$fake/curl-bodies"
+  [[ ! -f $fake/vault-down ]] || return 22
+  if [[ -f $fake/vault-fails-once ]]; then rm "$fake/vault-fails-once" && return 22; fi
+  case $(jq -r '.params.name // .method' <<<"$body") in
+  initialize)
+    printf 'HTTP/1.1 200 OK\r\nMcp-Session-Id: s1\r\n\r\n' >"$(sed -n 's/.*--dump-header \([^ ]*\).*/\1/p' <<<"$*")"
+    printf 'event: message\ndata: {"result":{}}\n\n'
+    ;;
+  read_note)
+    if [[ -f $fake/note ]]; then
+      jq -nc --rawfile c "$fake/note" '{result: {structuredContent: {content: $c, version: "v1", truncated: $long}}}' --argjson long "$([[ -f $fake/note-is-long ]] && echo true || echo false)" | sed 's/^/data: /'
+    else
+      echo 'data: {"result":{"isError":true,"content":[{"type":"text","text":"not_found: no note"}]}}'
+    fi
+    ;;
+  delete_note) rm "$fake/note" && echo 'data: {"result":{"structuredContent":{"ok":true}}}' ;;
+  create_note) jq -j .params.arguments.content <<<"$body" >"$fake/note" && echo 'data: {"result":{"structuredContent":{"ok":true}}}' ;;
+  edit_note) jq -j '.params.arguments.edits[0].replace' <<<"$body" >"$fake/note" && [[ ! -f $fake/note-is-long ]] && echo 'data: {"result":{"structuredContent":{"ok":true}}}' ;;
+  esac
+}
+
+test_publish() {
+  fake_account
+  CRYSTAL_COVE_URL=https://vault.example.com CRYSTAL_COVE_TOKEN=secret-token
+  publish "first digest"
+  assert_equal "creates the note" "first digest" "$(cat "$fake/note")"
+  publish "second digest"
+  assert_equal "replaces the note" "second digest" "$(cat "$fake/note")"
+  assert_equal "refuses to overwrite a newer edit" v1 \
+    "$(jq -r 'select(.params.name == "edit_note").params.arguments.version' "$fake/curl-bodies")"
+  assert_equal "uses the session" 1 "$(grep -c 'Mcp-Session-Id: s1' "$fake/curl-config" | awk '{print ($1 > 0)}')"
+  assert_equal "token is not in the arguments" "" "$(grep secret-token "$fake/curl-args")"
+}
+
+deliver_to_vault() {
+  local PUBLISH=1
+  deliver "$1"
+}
+
+test_publish_failure() {
+  fake_account
+  CRYSTAL_COVE_URL=https://vault.example.com CRYSTAL_COVE_TOKEN=secret-token
+  printf 'a very long note' >"$fake/note"
+  touch "$fake/note-is-long"
+  publish "third digest"
+  assert_equal "replaces a note that is too long to edit" "third digest" "$(cat "$fake/note")"
+  touch "$fake/vault-fails-once"
+  deliver_to_vault "after a retry"
+  assert_equal "tries again" "after a retry" "$(cat "$fake/note")"
+  touch "$fake/vault-down"
+  local status=0 errors
+  errors=$(main --publish 2>&1 >"$fake/log") || status=$?
+  assert_equal "vault down, digest goes to the log" 1 "$(grep -c '^## Needs you$' "$fake/log")"
+  assert_equal "vault down status" 1 "$status"
+  assert_equal "vault down message" "github-digest: cannot write the digest to the vault" "$errors"
+}
+
+for t in $(declare -F | awk '$3 ~ /^test_/ { print $3 }'); do
+  "$t"
+done
+
+if ((failures > 0)); then
+  echo "$failures assertion(s) failed"
+  exit 1
+fi
+echo "github-digest tests passed"

@@ -1,0 +1,401 @@
+#!/usr/bin/env bash
+#
+# Merge safe Dependabot bumps one at a time, then write a digest of GitHub activity.
+#
+# Usage: github-digest [--merge] [--publish]
+#   --merge    Rebase and merge the safe bumps. Without it, nothing on GitHub changes.
+#   --publish  Write the digest to the Obsidian vault. Without it, the digest goes to stdout.
+# Exit:  0 = done, 1 = failed
+
+set -uo pipefail
+
+OWNER=${OWNER:-dakotahp}
+SKIP_OWNERS=${SKIP_OWNERS:-abodo-dev}
+ADVISORY_BRANCH="fix/gem-advisories"
+ADVISORY_AUTHOR="github-actions[bot]"
+MIN_GH_VERSION="2.53.0"
+MAX_AGE_DAYS=30
+MAX_ITEMS=10
+VAULT="Personal"
+NOTE_PATH="0_Inbox/GitHub Digest.md"
+GITHUB_DIGEST_ENV=${GITHUB_DIGEST_ENV:-${XDG_CONFIG_HOME:-$HOME/.config}/github-digest/env}
+
+MERGE=0
+PUBLISH=0
+LOGIN_TIMEOUT_SECONDS=${LOGIN_TIMEOUT_SECONDS:-120}
+CI_TIMEOUT_SECONDS=${CI_TIMEOUT_SECONDS:-1800}
+CI_START_GRACE_SECONDS=${CI_START_GRACE_SECONDS:-120}
+POLL_SECONDS=${POLL_SECONDS:-30}
+AFTER_MERGE_SECONDS=${AFTER_MERGE_SECONDS:-10}
+RUN_TIMEOUT_SECONDS=${RUN_TIMEOUT_SECONDS:-7200}
+PUBLISH_RETRY_SECONDS=${PUBLISH_RETRY_SECONDS:-60}
+PUBLISH_ATTEMPTS=3
+MAX_READ_FAILURES=5
+
+VERSION_JQ='
+  def parts: ltrimstr("v") | split(".") | map(tonumber? // null);
+  def change($old; $new):
+    ($old | parts) as $a | ($new | parts) as $b
+    | if ($a + $b | any(. == null)) or $b <= $a then "unknown"
+      elif $a[0] != $b[0] then "major"
+      elif ($a[1] // 0) == ($b[1] // 0) then "patch"
+      elif $a[0] == 0 then "major"
+      else "minor" end;'
+
+version_change() {
+  jq -rn --arg old "$1" --arg new "$2" "$VERSION_JQ change(\$old; \$new)"
+}
+
+block_reason() {
+  jq -r "$VERSION_JQ"'
+    def dependency_file:
+      test("(^|/)(Gemfile|Gemfile\\.lock|package\\.json|package-lock\\.json|yarn\\.lock|pnpm-lock\\.yaml|Cargo\\.toml|Cargo\\.lock|go\\.mod|go\\.sum)$")
+      or test("^\\.github/workflows/[^/]+$");
+    def by_dependabot: (.authors | length) > 0 and all(.authors[]; .login == "dependabot[bot]");
+
+    [.commits[].messageBody | split("\n")[]] as $lines
+    | [$lines[] | select(test("^Updates |^Bumps \\[.* from "))] as $version_lines
+    | [$version_lines[] | capture("^(Bumps \\[|Updates `)(?<name>[^\\]`]+)(`|\\]\\([^)]*\\)) from (?<old>v?[0-9][^ ]*) to (?<new>v?[0-9][^ ]*?)\\.?( |\r|$)")] as $bumps
+    | [$lines[] | capture("^- dependency-name: \"?(?<name>[^\r\"]+)").name] as $names
+    | [$bumps[] | change(.old; .new)] as $changes
+    | [.files[].path | select(dependency_file | not)] as $other_files
+    | if .author.login != "app/dependabot" then "not from Dependabot"
+      elif all(.commits[]; by_dependabot) | not then "has commits that Dependabot did not write"
+      elif ($other_files | length) > 0 then "changes \($other_files[0])"
+      elif (.files | length) >= 100 then "changes too many files"
+      elif any($changes[]; . == "major") or any($lines[]; test("^ *update-type: .*semver-major")) then "major version"
+      elif ($names | length) == 0 or ($names - [$bumps[].name] | length) > 0
+        or ($bumps | length) < ($version_lines | length)
+        or any($changes[]; . == "unknown") then "cannot read the version change"
+      else "" end' <<<"$1" 2>/dev/null || echo "cannot read the pull request"
+}
+
+ci_state() {
+  gh pr view "$2" -R "$1" --json headRefOid,statusCheckRollup 2>/dev/null | jq -er '
+    [.statusCheckRollup[]?
+      | {name: (.name // .context), state: (if .status and .status != "COMPLETED" then "PENDING" else .conclusion // .state end)}
+    ] as $checks
+    | [$checks[] | select(.state | IN("SUCCESS", "NEUTRAL", "SKIPPED", "PENDING", "EXPECTED") | not) | .name] as $failed
+    | .headRefOid + " " + (
+        if ($failed | length) > 0 then "fail: \($failed | unique | join(", "))"
+        elif any($checks[]; .state | IN("PENDING", "EXPECTED")) then "pending"
+        elif any($checks[]; .state == "SUCCESS") then "pass"
+        else "none" end)'
+}
+
+commits_behind() {
+  gh api "repos/$1/compare/$2...$3" 2>/dev/null | jq -er .behind_by
+}
+
+wait_for_ci() {
+  local repo=$1 number=$2 base=$3
+  local started=$SECONDS read_failures=0 green_sha="" waited line sha state behind
+
+  while true; do
+    waited=$((SECONDS - started))
+    if line=$(ci_state "$repo" "$number") && behind=$(commits_behind "$repo" "$base" "${line%% *}"); then
+      read_failures=0
+      sha=${line%% *}
+      state=${line#* }
+      [[ $behind == 0 ]] || state="behind"
+    else
+      read_failures=$((read_failures + 1))
+      state="unreadable"
+    fi
+
+    case $state in
+    pass)
+      [[ $green_sha == "$sha" ]] && echo "$sha" && return 0
+      green_sha=$sha
+      ;;
+    fail:*)
+      echo "CI failed: ${state#fail: }"
+      return 1
+      ;;
+    behind) ((waited >= CI_START_GRACE_SECONDS)) && echo "the rebase did not finish" && return 1 ;;
+    none) ((waited >= CI_START_GRACE_SECONDS)) && echo "no CI ran" && return 1 ;;
+    unreadable) ((read_failures >= MAX_READ_FAILURES)) && echo "cannot read CI" && return 1 ;;
+    esac
+    if [[ $state != pass ]]; then
+      green_sha=""
+      ((waited >= CI_TIMEOUT_SECONDS)) && echo "CI took too long" && return 1
+    fi
+    sleep "$POLL_SECONDS"
+  done
+}
+
+merge_flag() {
+  gh api "repos/$1" 2>/dev/null | jq -er '
+    if .allow_merge_commit then "--merge" elif .allow_squash_merge then "--squash"
+    elif .allow_rebase_merge then "--rebase" else empty end'
+}
+
+load_pr() {
+  gh pr view "$2" -R "$1" --json number,title,url,baseRefName,author,commits,files 2>/dev/null
+}
+
+is_merged() {
+  gh pr view "$2" -R "$1" --json state 2>/dev/null | jq -e '.state == "MERGED"' >/dev/null
+}
+
+merge_reason() {
+  local repo=$1 number=$2 base=$3 output sha flag reason
+
+  if ((SECONDS >= RUN_TIMEOUT_SECONDS)); then
+    echo "no time left, the next run tries again"
+    return
+  fi
+
+  if ! output=$(gh pr update-branch "$number" -R "$repo" --rebase 2>&1); then
+    echo "github-digest: $repo $number: $output" >&2
+    case $output in
+    *conflict*) echo "conflict, Dependabot will rebase it" ;;
+    *) echo "GitHub refused the rebase" ;;
+    esac
+    return
+  fi
+
+  sha=$(wait_for_ci "$repo" "$number" "$base") || {
+    echo "$sha"
+    return
+  }
+
+  reason=$(block_reason "$(load_pr "$repo" "$number" || echo unreadable)")
+  if [[ -n $reason ]]; then
+    echo "$reason"
+    return
+  fi
+
+  if ! flag=$(merge_flag "$repo"); then
+    echo "cannot read the repository settings"
+    return
+  fi
+  if ! output=$(gh pr merge "$number" -R "$repo" "$flag" --match-head-commit "$sha" 2>&1) && ! is_merged "$repo" "$number"; then
+    echo "github-digest: $repo $number: $output" >&2
+    case $output in
+    *modified*) echo "changed during the run" ;;
+    *) echo "GitHub refused the merge" ;;
+    esac
+    return
+  fi
+  sleep "$AFTER_MERGE_SECONDS"
+}
+
+process_pr() {
+  local repo=$1 number=$2 pr reason result
+  pr=$(load_pr "$repo" "$number")
+  reason=$(block_reason "${pr:-unreadable}")
+
+  if [[ -n $reason ]]; then
+    result="needs_you"
+  elif ((MERGE)); then
+    reason=$(merge_reason "$repo" "$number" "$(jq -r .baseRefName <<<"$pr")")
+    result=$([[ -z $reason ]] && echo merged || echo needs_you)
+  else
+    result="would_merge"
+  fi
+
+  jq -nc --arg repo "$repo" --arg number "$number" --arg result "$result" --arg reason "$reason" \
+    --argjson pr "${pr:-null}" '{$repo, number: ($number | tonumber), $result, $reason,
+      title: ($pr.title // "Pull request \($number)"),
+      url: ($pr.url // "https://github.com/\($repo)/pull/\($number)")}'
+}
+
+TITLE_JQ='
+  def clean_title:
+    gsub("[\\[\\]<>`$\\\\[:cntrl:][:space:]]+|%%+|==+|#(?=[^0-9 ])"; " ") | gsub(" +"; " ") | ltrimstr(" ") | rtrimstr(" ")
+    | if length > 120 then .[:119] + "…" else . end;'
+
+clean_title() {
+  jq -rn --arg title "$1" "$TITLE_JQ \$title | clean_title"
+}
+
+digest_header() {
+  printf -- '---\nupdated: %s\ntags:\n  - agent-work\n---\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+}
+
+render_digest() {
+  digest_header
+  jq -rn --slurpfile results "$1" --slurpfile advisories "$2" --slurpfile notifications "$3" \
+    --arg owner "$OWNER" --arg skip "$SKIP_OWNERS" --argjson max "$MAX_ITEMS" --argjson merge "$MERGE" "$TITLE_JQ"'
+    def web_url:
+      .repository.full_name as $repo
+      | (.subject.url // "") as $url
+      | if $url | test("/(pulls|issues)/[0-9]+$")
+        then "https://github.com/\($repo)/" + ($url | capture("/(?<kind>pulls|issues)/(?<id>[0-9]+)$")
+          | (if .kind == "pulls" then "pull" else "issues" end) + "/" + .id)
+        else "https://github.com/\($repo)" end;
+    def item($title; $url; $repo; $note):
+      "- [\($title | clean_title)](\($url)) in \($repo)" + (if $note == "" then "" else ": \($note | clean_title)" end);
+    def section($name):
+      "## \($name)",
+      (if length == 0 then "- None" else .[:$max][] end),
+      (if length > $max then "- and \(length - $max) more" else empty end);
+    def with_result($result): map(select(.result == $result) | item(.title; .url; .repo; .reason));
+
+    ($advisories | add // []) as $advisories
+    | ($notifications | map({owner: .repository.owner.login, repo: .repository.full_name, url: web_url,
+        title: (.subject.title // "Untitled"), reason: (.reason | gsub("_"; " "))})
+      | map(select(.owner as $o | $skip | split(" ") | index($o) | not))) as $notes
+    | ([$results[].url] + [$advisories[].url]) as $listed
+    | ($results | if $merge == 1 then with_result("merged") | section("Merged")
+        else with_result("would_merge") | section("Would merge if CI passes") end),
+      "",
+      (($advisories | map(item(.title; .url; .repository.nameWithOwner; "security update, can block other bumps")))
+        + ($results | with_result("needs_you"))
+        + ($notes | map(select(.owner == $owner and (.url | IN($listed[]) | not)) | item(.title; .url; .repo; .reason)))
+        | section("Needs you")),
+      "",
+      ($notes | map(select(.owner != $owner) | item(.title; .url; .repo; .reason)) | section("Other repos"))'
+}
+
+vault_request() {
+  local session=$1 directory=$2 body=$3
+  printf '%s' "$body" >"$directory/body"
+  {
+    printf 'header = "Authorization: Bearer %s"\n' "$CRYSTAL_COVE_TOKEN"
+    printf 'header = "Content-Type: application/json"\n'
+    printf 'header = "Accept: application/json, text/event-stream"\n'
+    [[ -z $session ]] || printf 'header = "Mcp-Session-Id: %s"\n' "$session"
+  } | curl -fsS --max-time 90 --config - --dump-header "$directory/headers" \
+    "$CRYSTAL_COVE_URL" --data-binary "@$directory/body"
+}
+
+vault_tool() {
+  local session=$1 directory=$2 name=$3 arguments=$4 response
+  response=$(vault_request "$session" "$directory" "$(jq -n --arg name "$name" --argjson arguments "$arguments" \
+    '{jsonrpc: "2.0", id: 2, method: "tools/call", params: {$name, $arguments}}')") || return 1
+  sed -n -e 's/^data: //p' -e '/^{/p' <<<"$response" | jq -ces 'map(select(.result).result) | last // empty'
+}
+
+vault_tool_ok() {
+  vault_tool "$@" | jq -e '.isError != true' >/dev/null
+}
+
+replace_note() {
+  local directory=$1 content=$2 session note target create
+  vault_request "" "$directory" '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"github-digest","version":"1"}}}' >/dev/null || return 1
+  session=$(tr -d '\r' <"$directory/headers" | awk -F': ' 'tolower($1) == "mcp-session-id" { print $2 }')
+  vault_request "$session" "$directory" '{"jsonrpc":"2.0","method":"notifications/initialized"}' >/dev/null || return 1
+
+  target=$(jq -n --arg vault "$VAULT" --arg path "$NOTE_PATH" '{$vault, $path}')
+  create=$(jq --arg content "$content" '. + {$content}' <<<"$target")
+  note=$(vault_tool "$session" "$directory" read_note "$target") || return 1
+
+  if jq -e '.isError == true' <<<"$note" >/dev/null; then
+    jq -e '.content[0].text | startswith("not_found")' <<<"$note" >/dev/null || return 1
+    vault_tool_ok "$session" "$directory" create_note "$create"
+  elif jq -e '.structuredContent.truncated' <<<"$note" >/dev/null; then
+    vault_tool_ok "$session" "$directory" delete_note "$target" &&
+      vault_tool_ok "$session" "$directory" create_note "$create"
+  else
+    vault_tool_ok "$session" "$directory" edit_note "$(jq --arg content "$content" --argjson target "$target" \
+      '.structuredContent | $target + {version, edits: [{find: .content, replace: $content}]}' <<<"$note")"
+  fi
+}
+
+publish() {
+  local directory status=0
+  [[ -n ${CRYSTAL_COVE_URL:-} && -n ${CRYSTAL_COVE_TOKEN:-} ]] || return 1
+  directory=$(mktemp -d "${TMPDIR:-/tmp}/github-digest.XXXXXX") || return 1
+  replace_note "$directory" "$1" || status=1
+  rm -rf "$directory"
+  return $status
+}
+
+deliver() {
+  local attempt
+  if ((!PUBLISH)); then
+    printf '%s\n' "$1"
+    return
+  fi
+  for ((attempt = 1; attempt <= PUBLISH_ATTEMPTS; attempt++)); do
+    ((attempt == 1)) || sleep "$PUBLISH_RETRY_SECONDS"
+    publish "$1" && return
+  done
+  echo "github-digest: cannot write the digest to the vault" >&2
+  printf '%s\n' "$1"
+  return 1
+}
+
+fail_run() {
+  echo "github-digest: $1" >&2
+  deliver "$(digest_header && echo "The job failed: $1")"
+  return 1
+}
+
+wait_for_github() {
+  local started=$SECONDS
+  until gh api user >/dev/null 2>&1; do
+    ((SECONDS - started >= LOGIN_TIMEOUT_SECONDS)) && return 1
+    sleep 5
+  done
+}
+
+gh_is_new_enough() {
+  gh --version | jq -Rse --arg min "$MIN_GH_VERSION" 'def parts: split(".") | map(tonumber);
+    (capture("gh version (?<v>[0-9]+\\.[0-9]+\\.[0-9]+)").v | parts) >= ($min | parts)' >/dev/null
+}
+
+find_bumps() {
+  local since
+  since=$(jq -rn --argjson days "$MAX_AGE_DAYS" 'now - $days * 86400 | strftime("%Y-%m-%d")')
+  gh search prs --owner "$OWNER" --author app/dependabot --state open --archived=false --created ">=$since" \
+    --limit 100 --json number,repository,createdAt | jq -er 'sort_by(.repository.nameWithOwner, .createdAt)
+      | (map("\(.repository.nameWithOwner) \(.number)") | join("\n"))'
+}
+
+mark_read() {
+  local thread
+  thread=$(jq -r --argjson result "$1" 'select(.repository.full_name == $result.repo
+    and ((.subject.url // "") | endswith("/pulls/\($result.number)"))).id' "$2")
+  [[ -z $thread ]] || gh api -X PATCH "notifications/threads/$thread" >/dev/null 2>&1
+}
+
+run() {
+  local directory=$1 bumps repo number result digest
+  gh_is_new_enough || { fail_run "gh is too old, it must be $MIN_GH_VERSION or newer"; return 1; }
+  wait_for_github || { fail_run "cannot reach GitHub, or gh is not logged in"; return 1; }
+  gh api --paginate notifications | jq -c '.[]' >"$directory/notifications" ||
+    { fail_run "cannot read the notifications"; return 1; }
+  bumps=$(find_bumps) || { fail_run "cannot read the pull requests"; return 1; }
+  gh search prs --owner "$OWNER" --state open --head "$ADVISORY_BRANCH" --json number,repository,title,url,author |
+    jq -e --arg author "$ADVISORY_AUTHOR" 'map(select(.author.login == $author))' >"$directory/advisories" || { fail_run "cannot read the security pull requests"; return 1; }
+
+  : >"$directory/results"
+  while read -r repo number; do
+    [[ -n $repo ]] || continue
+    result=$(process_pr "$repo" "$number" </dev/null)
+    echo "$result" >>"$directory/results"
+    [[ $(jq -r .result <<<"$result") != merged ]] || mark_read "$result" "$directory/notifications"
+  done <<<"$bumps"
+
+  digest=$(render_digest "$directory/results" "$directory/advisories" "$directory/notifications") ||
+    { fail_run "cannot build the digest"; return 1; }
+  deliver "$digest"
+}
+
+main() {
+  local directory status=0 option
+  for option in "$@"; do
+    case $option in
+    --merge) MERGE=1 ;;
+    --publish) PUBLISH=1 ;;
+    *)
+      sed -n '3,8s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+      return 1
+      ;;
+    esac
+  done
+  # shellcheck source=/dev/null
+  [[ ! -r $GITHUB_DIGEST_ENV ]] || source "$GITHUB_DIGEST_ENV"
+
+  directory=$(mktemp -d "${TMPDIR:-/tmp}/github-digest.XXXXXX") || return 1
+  run "$directory" || status=1
+  rm -rf "$directory"
+  return $status
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  main "$@"
+fi

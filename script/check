@@ -65,7 +65,10 @@ while IFS= read -r script; do
   if grep -qE '^#!.*\b(ba)?sh$' < <(head -1 "$script"); then
     shellcheck -S warning "$script" >"$work/err" 2>&1 || fail "$script shellcheck" "$work/err"
   fi
-done < <(find bin script .chezmoiscripts -type f -not -name '*.tmpl' | sort)
+done < <(find bin script .chezmoiscripts dot_local/bin -type f -not -name '*.tmpl' | sort)
+
+echo "== github-digest tests"
+script/test-github-digest >"$work/err" 2>&1 || fail "script/test-github-digest" "$work/err"
 
 echo
 if [ "$failures" -gt 0 ]; then

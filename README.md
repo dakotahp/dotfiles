@@ -188,7 +188,31 @@ The `bin/` directory is on `$PATH` and contains:
 
 * **caffeinate-toggle**: toggles a one-hour `caffeinate` session that keeps the display awake, with a notification
 * **claude-vault-context**: links Claude sessions to their work project folder in the Obsidian vault; `--find KEY` prints the folder for a ticket or Linear project ID
+* **github-digest**: merges safe Dependabot bumps one at a time and writes a GitHub digest to the Obsidian vault; changes nothing without `--merge` or `--publish`; see [GitHub digest job](#github-digest-job)
 * **merge-window**: go/no-go check before merging to abodo-rails main; `-w` waits until it is safe
+
+### GitHub digest job
+
+`github-digest` runs from cron on an always-on machine. It needs `jq`, `curl` and `gh` 2.53.0 or newer. The `gh` package that Ubuntu and Linux Mint ship is too old, so use [GitHub's package source](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) there.
+
+1. Log in to GitHub: `gh auth login --scopes workflow --insecure-storage`. This saves the login in a file, because cron may not be able to open the desktop keyring. A fine-grained token does not work, because it cannot read notifications.
+2. Create `~/.config/github-digest/env` with mode `600`:
+
+   ```sh
+   CRYSTAL_COVE_URL=https://obsidian.example.com/
+   CRYSTAL_COVE_TOKEN=<MCP_AUTH_TOKEN of the Crystal Cove server>
+   ```
+
+3. Run `script/test-github-digest` in this repo. Then test the job in two steps. `github-digest` only prints. `github-digest --publish` also writes the note, and still merges nothing.
+4. Create the log folder: `mkdir -p ~/.local/state`. Cron cannot start the job without it.
+5. Add the job with `crontab -e`. Cron uses the time zone of the machine, and `PATH` must include the folder that holds `gh`:
+
+   ```cron
+   PATH=/usr/local/bin:/usr/bin:/bin
+   0 4 * * * $HOME/.local/bin/github-digest --merge --publish >>$HOME/.local/state/github-digest.log 2>&1
+   ```
+
+It merges a bump only if Dependabot wrote every commit, only dependency files change, the version is a patch or a minor, and CI passes after a rebase. Everything else goes under "Needs you" in the digest. It ignores bumps that are more than 30 days old. If it cannot write to the vault, it prints the digest to the log.
 
 ## Operating System Support
 
