@@ -113,7 +113,7 @@ checks() {
     [to_entries[] | select(.value != "") | {name: "job\(.key + 1)",
       status: (if .value == "RUNNING" then "in_progress" else "completed" end),
       conclusion: (if .value == "RUNNING" then null else (.value | ascii_downcase) end)}]
-    | {headRefOid: $sha, workflow_runs: ., total_count: length, statuses: []}'
+    | {headRefOid: $sha, mergeStateStatus: "CLEAN", workflow_runs: ., total_count: length, statuses: []}'
 }
 
 ci_answer() {
@@ -267,6 +267,22 @@ test_process_pr_incomplete_ci_answer() {
   fake_gh && jq '.total_count = 101' "$fake/ci-1.json" >"$fake/ci-2.json" && cp "$fake/ci-2.json" "$fake/ci-1.json"
   assert_equal "more runs than one page" "needs_you: cannot read CI" "$(outcome)"
   assert_equal "more runs than one page, no merge" "" "$(grep '^pr merge' "$fake/calls")"
+}
+
+merge_state() {
+  jq --argjson state "$1" '.mergeStateStatus = $state' "$fake/ci-1.json"
+}
+
+test_process_pr_merge_state() {
+  MERGE=1
+  fake_gh && merge_state '"UNSTABLE"' >"$fake/ci-2.json" && cp "$fake/ci-2.json" "$fake/ci-1.json"
+  assert_equal "check from another app failed" "needs_you: GitHub says it is not ready to merge: unstable" "$(outcome)"
+  assert_equal "check from another app failed, no merge" "" "$(grep '^pr merge' "$fake/calls")"
+  fake_gh && merge_state null >"$fake/ci-2.json" && cp "$fake/ci-2.json" "$fake/ci-1.json"
+  assert_equal "no merge state" "needs_you: GitHub says it is not ready to merge: unknown" "$(outcome)"
+  fake_gh && cp "$fake/ci-1.json" "$fake/ci-2.json" && merge_state '"UNKNOWN"' >"$fake/ci-new.json" && mv "$fake/ci-new.json" "$fake/ci-1.json"
+  local CI_TIMEOUT_SECONDS=5
+  assert_equal "merge state that comes late" "merged: " "$(outcome)"
 }
 
 pad() {

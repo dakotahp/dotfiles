@@ -79,23 +79,26 @@ notifications_gh() {
 }
 
 ci_state() {
-  local sha runs statuses
-  sha=$(repo_gh pr view "$2" -R "$1" --json headRefOid 2>/dev/null | jq -er .headRefOid) || return 1
+  local pr sha runs statuses
+  pr=$(repo_gh pr view "$2" -R "$1" --json headRefOid,mergeStateStatus 2>/dev/null) || return 1
+  sha=$(jq -er .headRefOid <<<"$pr") || return 1
   runs=$(repo_gh api "repos/$1/actions/runs?head_sha=$sha&per_page=100" 2>/dev/null |
     jq -c '{total_count, workflow_runs: [.workflow_runs[] | {name, status, conclusion}]}' 2>/dev/null) || return 1
   statuses=$(repo_gh api "repos/$1/commits/$sha/status?per_page=100" 2>/dev/null |
     jq -c '{statuses: [.statuses[] | {context, state}]}' 2>/dev/null) || return 1
 
-  jq -ner --arg sha "$sha" --argjson runs "$runs" --argjson statuses "$statuses" '
-    if $runs.total_count > ($runs.workflow_runs | length) then error("more than one page") else . end
+  jq -er --arg sha "$sha" --argjson runs "$runs" --argjson statuses "$statuses" '
+    (.mergeStateStatus // "UNKNOWN") as $merge_state
+    | if $runs.total_count > ($runs.workflow_runs | length) then error("more than one page") else . end
     | [($runs.workflow_runs[] | {name, state: (if .status == "completed" then .conclusion else "pending" end)}),
        ($statuses.statuses[] | {name: .context, state})] as $checks
     | [$checks[] | select(.state | IN("success", "neutral", "skipped", "pending") | not) | .name] as $failed
     | $sha + " " + (
         if ($failed | length) > 0 then "fail: \($failed | unique | join(", "))"
         elif any($checks[]; .state == "pending") then "pending"
-        elif any($checks[]; .state == "success") then "pass"
-        else "none" end)' 2>/dev/null
+        elif any($checks[]; .state == "success") | not then "none"
+        elif $merge_state | IN("CLEAN", "HAS_HOOKS") then "pass"
+        else "not ready: \($merge_state | ascii_downcase)" end)' <<<"$pr" 2>/dev/null
 }
 
 commits_behind() {
@@ -129,6 +132,7 @@ wait_for_ci() {
       ;;
     behind) ((waited >= CI_START_GRACE_SECONDS)) && echo "the rebase did not finish" && return 1 ;;
     none) ((waited >= CI_START_GRACE_SECONDS)) && echo "no CI ran" && return 1 ;;
+    "not ready:"*) ((waited >= CI_TIMEOUT_SECONDS)) && echo "GitHub says it is not ready to merge: ${state#*: }" && return 1 ;;
     unreadable) ((read_failures >= MAX_READ_FAILURES)) && echo "cannot read CI" && return 1 ;;
     esac
     if [[ $state != pass ]]; then

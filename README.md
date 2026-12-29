@@ -219,7 +219,7 @@ The `bin/` directory is on `$PATH` and contains:
    0 4 * * * $HOME/.local/bin/github-digest --merge --publish >>$HOME/.local/state/github-digest.log 2>&1
    ```
 
-It merges a bump only if Dependabot wrote every commit, only dependency files change, the version is a patch or a minor, and CI passes after a rebase. Everything else goes under "Needs you" in the digest. It ignores bumps that are more than 30 days old. It reads CI results from GitHub Actions and commit statuses. It does not see checks that other GitHub Apps add, such as code scanning alerts, because fine-grained tokens cannot read them. If it cannot write to the vault, it prints the digest to the log.
+It merges a bump only if Dependabot wrote every commit, only dependency files change, the version is a patch or a minor, and CI passes after a rebase. Everything else goes under "Needs you" in the digest. It ignores bumps that are more than 30 days old. It reads CI results from GitHub Actions and commit statuses. For checks from other GitHub Apps, such as code scanning, it uses the merge state that GitHub gives the PR, because fine-grained tokens cannot read those checks. If it cannot write to the vault, it prints the digest to the log.
 
 ## Operating System Support
 
