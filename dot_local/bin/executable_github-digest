@@ -377,6 +377,11 @@ run() {
 
 main() {
   local directory status=0 option
+  # shellcheck source=/dev/null
+  [[ ! -r $GITHUB_DIGEST_ENV ]] || source "$GITHUB_DIGEST_ENV"
+  MERGE=0
+  PUBLISH=0
+
   for option in "$@"; do
     case $option in
     --merge) MERGE=1 ;;
@@ -387,9 +392,6 @@ main() {
       ;;
     esac
   done
-  # shellcheck source=/dev/null
-  [[ ! -r $GITHUB_DIGEST_ENV ]] || source "$GITHUB_DIGEST_ENV"
-
   directory=$(mktemp -d "${TMPDIR:-/tmp}/github-digest.XXXXXX") || return 1
   run "$directory" || status=1
   rm -rf "$directory"

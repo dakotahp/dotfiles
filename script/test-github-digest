@@ -342,6 +342,14 @@ test_digest_practice_run() {
     "$(grep -E 'PATCH|^pr (update|merge)' "$fake/calls")"
 }
 
+test_settings_file_cannot_turn_on_merging() {
+  fake_account
+  printf 'MERGE=1\nPUBLISH=1\n' >"$fake/env"
+  local GITHUB_DIGEST_ENV="$fake/env"
+  assert_equal "settings file cannot turn on merging or publishing" 1 "$(main | grep -c '^## Would merge if CI passes$')"
+  assert_equal "settings file cannot turn on merging, no merge" "" "$(grep -E '^pr (update|merge)' "$fake/calls")"
+}
+
 test_digest_empty() {
   fake_account
   echo '[]' | tee "$fake/notifications.json" "$fake/bumps.json" >"$fake/advisories.json"
