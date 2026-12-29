@@ -195,10 +195,17 @@ The `bin/` directory is on `$PATH` and contains:
 
 `github-digest` runs from cron on an always-on machine. It needs `jq`, `curl` and `gh` 2.53.0 or newer. The `gh` package that Ubuntu and Linux Mint ship is too old, so use [GitHub's package source](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) there.
 
-1. Log in to GitHub: `gh auth login --scopes workflow --insecure-storage`. This saves the login in a file, because cron may not be able to open the desktop keyring. A fine-grained token does not work, because it cannot read notifications.
+1. Create two GitHub tokens, so that the job cannot open private repos of any organization:
+
+   * A [fine-grained token](https://github.com/settings/personal-access-tokens/new) for all repositories that you own. Repository permissions: Contents, Pull requests and Workflows (read and write), Actions and Commit statuses (read-only).
+   * A [classic token](https://github.com/settings/tokens/new) with only the `notifications` scope. GitHub has no fine-grained access to notifications.
+
+   Without these tokens, the job uses the `gh` login of the machine.
 2. Create `~/.config/github-digest/env` with mode `600`:
 
    ```sh
+   GITHUB_REPO_TOKEN=<fine-grained token>
+   GITHUB_NOTIFICATIONS_TOKEN=<classic token>
    CRYSTAL_COVE_URL=https://obsidian.example.com/
    CRYSTAL_COVE_TOKEN=<MCP_AUTH_TOKEN of the Crystal Cove server>
    ```
@@ -212,7 +219,7 @@ The `bin/` directory is on `$PATH` and contains:
    0 4 * * * $HOME/.local/bin/github-digest --merge --publish >>$HOME/.local/state/github-digest.log 2>&1
    ```
 
-It merges a bump only if Dependabot wrote every commit, only dependency files change, the version is a patch or a minor, and CI passes after a rebase. Everything else goes under "Needs you" in the digest. It ignores bumps that are more than 30 days old. If it cannot write to the vault, it prints the digest to the log.
+It merges a bump only if Dependabot wrote every commit, only dependency files change, the version is a patch or a minor, and CI passes after a rebase. Everything else goes under "Needs you" in the digest. It ignores bumps that are more than 30 days old. It reads CI results from GitHub Actions and commit statuses. It does not see checks that other GitHub Apps add, such as code scanning alerts, because fine-grained tokens cannot read them. If it cannot write to the vault, it prints the digest to the log.
 
 ## Operating System Support
 

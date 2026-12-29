@@ -109,24 +109,32 @@ fake_gh() {
 checks() {
   local sha=$1
   shift
-  printf '%s\n' "$@" | jq -R . | jq -s --arg sha "$sha" '{headRefOid: $sha, statusCheckRollup:
-    [to_entries[] | select(.value != "") | {__typename: "CheckRun", name: "job\(.key + 1)",
-      status: (if .value == "RUNNING" then "IN_PROGRESS" else "COMPLETED" end),
-      conclusion: (if .value == "RUNNING" then "" else .value end)}]}'
+  printf '%s\n' "$@" | jq -R . | jq -s --arg sha "$sha" '
+    [to_entries[] | select(.value != "") | {name: "job\(.key + 1)",
+      status: (if .value == "RUNNING" then "in_progress" else "completed" end),
+      conclusion: (if .value == "RUNNING" then null else (.value | ascii_downcase) end)}]
+    | {headRefOid: $sha, workflow_runs: ., total_count: length, statuses: []}'
+}
+
+ci_answer() {
+  local n
+  n=$(cat "$fake/ci-count")
+  while ((n > 1)) && [[ ! -f $fake/ci-$n.json ]]; do n=$((n - 1)); done
+  [[ -s $fake/ci-$n.json ]] && cat "$fake/ci-$n.json"
 }
 
 gh() {
   echo "$*" >>"$fake/calls"
-  local n
+  echo "${GH_TOKEN:-login} $*" >>"$fake/tokens"
   case "$*" in
   --version) cat "$fake/version" 2>/dev/null || echo "gh version 2.53.0 (2024-07-17)" ;;
   "pr view"*"--json state"*) cat "$fake/state.json" 2>/dev/null || echo '{"state": "OPEN"}' ;;
-  "pr view"*statusCheckRollup*)
-    n=$(($(cat "$fake/ci-count" 2>/dev/null || echo 0) + 1))
-    echo "$n" >"$fake/ci-count"
-    while ((n > 1)) && [[ ! -f $fake/ci-$n.json ]]; do n=$((n - 1)); done
-    [[ -s $fake/ci-$n.json ]] && cat "$fake/ci-$n.json"
+  "pr view"*headRefOid*)
+    echo $(($(cat "$fake/ci-count" 2>/dev/null || echo 0) + 1)) >"$fake/ci-count"
+    ci_answer
     ;;
+  "api repos/me/app/actions/runs?head_sha="*) [[ ! -f $fake/no-runs ]] && ci_answer ;;
+  "api repos/me/app/commits/"*"/status?"*) [[ ! -f $fake/no-statuses ]] && ci_answer ;;
   "pr view"*)
     if [[ -f $fake/pr-seen && -f $fake/pr-2.json ]]; then cat "$fake/pr-2.json" && return; fi
     touch "$fake/pr-seen"
@@ -234,13 +242,60 @@ test_process_pr_new_commit_between_polls() {
   assert_equal "merges only a commit that was green twice" 5 "$(cat "$fake/ci-count")"
 }
 
+add_status() {
+  jq --arg context "$1" --arg state "$2" '.statuses += [{$context, $state}]' "$fake/ci-1.json" >"$fake/ci-new.json"
+  mv "$fake/ci-new.json" "$fake/ci-1.json"
+}
+
 test_process_pr_commit_status() {
-  fake_gh
   MERGE=1
-  jq -n '{headRefOid: "abc", statusCheckRollup: [{__typename: "StatusContext", context: "deploy", state: "FAILURE"}]}' >"$fake/ci-1.json"
+  fake_gh && add_status deploy failure
   assert_equal "failed commit status" "needs_you: CI failed: deploy" "$(outcome)"
-  jq -n '{headRefOid: "abc", statusCheckRollup: [{context: "a", state: "SUCCESS"}, {context: "deploy", state: "EXPECTED"}]}' >"$fake/ci-1.json"
-  assert_equal "commit status that did not start" "needs_you: CI took too long" "$(outcome)"
+  fake_gh && add_status deploy pending
+  assert_equal "commit status that did not finish" "needs_you: CI took too long" "$(outcome)"
+  fake_gh && checks abc "" >"$fake/ci-1.json" && add_status deploy success
+  assert_equal "only a commit status" "merged: " "$(outcome)"
+}
+
+test_process_pr_incomplete_ci_answer() {
+  MERGE=1
+  local CI_TIMEOUT_SECONDS=5
+  fake_gh && touch "$fake/no-runs"
+  assert_equal "runs cannot be read" "needs_you: cannot read CI" "$(outcome)"
+  fake_gh && touch "$fake/no-statuses"
+  assert_equal "statuses cannot be read" "needs_you: cannot read CI" "$(outcome)"
+  fake_gh && jq '.total_count = 101' "$fake/ci-1.json" >"$fake/ci-2.json" && cp "$fake/ci-2.json" "$fake/ci-1.json"
+  assert_equal "more runs than one page" "needs_you: cannot read CI" "$(outcome)"
+  assert_equal "more runs than one page, no merge" "" "$(grep '^pr merge' "$fake/calls")"
+}
+
+pad() {
+  jq -n --arg part "$(printf 'x%.0s' {1..2000})" '[range(1000) | $part] | join("")' >"$fake/padding"
+  jq --slurpfile padding "$fake/padding" "$1" "$2" >"$fake/padded.json"
+  mv "$fake/padded.json" "$2"
+}
+
+test_process_pr_large_answers() {
+  MERGE=1
+  fake_gh && pad '.workflow_runs[0].repository = $padding[0]' "$fake/ci-1.json"
+  assert_equal "large answer about runs" "merged: " "$(outcome)"
+  fake_gh && pad '.commits[0].messageHeadline = $padding[0]' "$fake/pr.json"
+  assert_equal "large answer about the PR" "merged: " "$(outcome)"
+}
+
+test_tokens() {
+  fake_account
+  printf 'GITHUB_REPO_TOKEN=repo-token\nGITHUB_NOTIFICATIONS_TOKEN=notifications-token\n' >"$fake/env"
+  (GITHUB_DIGEST_ENV="$fake/env" && main --merge) >/dev/null
+  assert_equal "merges with the repo token" 1 "$(grep -c '^repo-token pr merge 7' "$fake/tokens")"
+  assert_equal "notifications token reads and marks notifications, nothing else" \
+    $'notifications-token api --paginate notifications\nnotifications-token api -X PATCH notifications/threads/1' \
+    "$(grep '^notifications-token' "$fake/tokens")"
+  assert_equal "everything else uses the repo token" "login --version" \
+    "$(grep -vE '^(notifications|repo)-token' "$fake/tokens")"
+  fake_account
+  main --merge >/dev/null
+  assert_equal "without tokens, uses the gh login" "" "$(grep -v '^login' "$fake/tokens")"
 }
 
 test_process_pr_lost_answer() {
@@ -402,7 +457,7 @@ test_digest_failure() {
   local digest status=0 LOGIN_TIMEOUT_SECONDS=0
   digest=$(main --merge 2>/dev/null) || status=$?
   assert_equal "logged out status" 1 "$status"
-  assert_equal "logged out reason" 1 "$(grep -c '^The job failed: cannot reach GitHub, or gh is not logged in$' <<<"$digest")"
+  assert_equal "logged out reason" 1 "$(grep -c '^The job failed: cannot reach GitHub, or the GitHub token does not work$' <<<"$digest")"
   fake_account
   rm "$fake/bumps.json"
   status=0

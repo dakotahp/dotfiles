@@ -70,21 +70,36 @@ block_reason() {
       else "" end' <<<"$1" 2>/dev/null || echo "cannot read the pull request"
 }
 
+repo_gh() {
+  GH_TOKEN=${GITHUB_REPO_TOKEN:-${GH_TOKEN:-}} gh "$@"
+}
+
+notifications_gh() {
+  GH_TOKEN=${GITHUB_NOTIFICATIONS_TOKEN:-${GH_TOKEN:-}} gh "$@"
+}
+
 ci_state() {
-  gh pr view "$2" -R "$1" --json headRefOid,statusCheckRollup 2>/dev/null | jq -er '
-    [.statusCheckRollup[]?
-      | {name: (.name // .context), state: (if .status and .status != "COMPLETED" then "PENDING" else .conclusion // .state end)}
-    ] as $checks
-    | [$checks[] | select(.state | IN("SUCCESS", "NEUTRAL", "SKIPPED", "PENDING", "EXPECTED") | not) | .name] as $failed
-    | .headRefOid + " " + (
+  local sha runs statuses
+  sha=$(repo_gh pr view "$2" -R "$1" --json headRefOid 2>/dev/null | jq -er .headRefOid) || return 1
+  runs=$(repo_gh api "repos/$1/actions/runs?head_sha=$sha&per_page=100" 2>/dev/null |
+    jq -c '{total_count, workflow_runs: [.workflow_runs[] | {name, status, conclusion}]}' 2>/dev/null) || return 1
+  statuses=$(repo_gh api "repos/$1/commits/$sha/status?per_page=100" 2>/dev/null |
+    jq -c '{statuses: [.statuses[] | {context, state}]}' 2>/dev/null) || return 1
+
+  jq -ner --arg sha "$sha" --argjson runs "$runs" --argjson statuses "$statuses" '
+    if $runs.total_count > ($runs.workflow_runs | length) then error("more than one page") else . end
+    | [($runs.workflow_runs[] | {name, state: (if .status == "completed" then .conclusion else "pending" end)}),
+       ($statuses.statuses[] | {name: .context, state})] as $checks
+    | [$checks[] | select(.state | IN("success", "neutral", "skipped", "pending") | not) | .name] as $failed
+    | $sha + " " + (
         if ($failed | length) > 0 then "fail: \($failed | unique | join(", "))"
-        elif any($checks[]; .state | IN("PENDING", "EXPECTED")) then "pending"
-        elif any($checks[]; .state == "SUCCESS") then "pass"
-        else "none" end)'
+        elif any($checks[]; .state == "pending") then "pending"
+        elif any($checks[]; .state == "success") then "pass"
+        else "none" end)' 2>/dev/null
 }
 
 commits_behind() {
-  gh api "repos/$1/compare/$2...$3" 2>/dev/null | jq -er .behind_by
+  repo_gh api "repos/$1/compare/$2...$3" 2>/dev/null | jq -er .behind_by
 }
 
 wait_for_ci() {
@@ -125,17 +140,17 @@ wait_for_ci() {
 }
 
 merge_flag() {
-  gh api "repos/$1" 2>/dev/null | jq -er '
+  repo_gh api "repos/$1" 2>/dev/null | jq -er '
     if .allow_merge_commit then "--merge" elif .allow_squash_merge then "--squash"
     elif .allow_rebase_merge then "--rebase" else empty end'
 }
 
 load_pr() {
-  gh pr view "$2" -R "$1" --json number,title,url,baseRefName,author,commits,files 2>/dev/null
+  repo_gh pr view "$2" -R "$1" --json number,title,url,baseRefName,author,commits,files 2>/dev/null
 }
 
 is_merged() {
-  gh pr view "$2" -R "$1" --json state 2>/dev/null | jq -e '.state == "MERGED"' >/dev/null
+  repo_gh pr view "$2" -R "$1" --json state 2>/dev/null | jq -e '.state == "MERGED"' >/dev/null
 }
 
 merge_reason() {
@@ -146,7 +161,7 @@ merge_reason() {
     return
   fi
 
-  if ! output=$(gh pr update-branch "$number" -R "$repo" --rebase 2>&1); then
+  if ! output=$(repo_gh pr update-branch "$number" -R "$repo" --rebase 2>&1); then
     echo "github-digest: $repo $number: $output" >&2
     case $output in
     *conflict*) echo "conflict, Dependabot will rebase it" ;;
@@ -170,7 +185,7 @@ merge_reason() {
     echo "cannot read the repository settings"
     return
   fi
-  if ! output=$(gh pr merge "$number" -R "$repo" "$flag" --match-head-commit "$sha" 2>&1) && ! is_merged "$repo" "$number"; then
+  if ! output=$(repo_gh pr merge "$number" -R "$repo" "$flag" --match-head-commit "$sha" 2>&1) && ! is_merged "$repo" "$number"; then
     echo "github-digest: $repo $number: $output" >&2
     case $output in
     *modified*) echo "changed during the run" ;;
@@ -195,10 +210,10 @@ process_pr() {
     result="would_merge"
   fi
 
-  jq -nc --arg repo "$repo" --arg number "$number" --arg result "$result" --arg reason "$reason" \
-    --argjson pr "${pr:-null}" '{$repo, number: ($number | tonumber), $result, $reason,
-      title: ($pr.title // "Pull request \($number)"),
-      url: ($pr.url // "https://github.com/\($repo)/pull/\($number)")}'
+  jq -c --arg repo "$repo" --arg number "$number" --arg result "$result" --arg reason "$reason" \
+    '{$repo, number: ($number | tonumber), $result, $reason,
+      title: (.title // "Pull request \($number)"),
+      url: (.url // "https://github.com/\($repo)/pull/\($number)")}' <<<"${pr:-null}"
 }
 
 TITLE_JQ='
@@ -326,7 +341,7 @@ fail_run() {
 
 wait_for_github() {
   local started=$SECONDS
-  until gh api user >/dev/null 2>&1; do
+  until repo_gh api user >/dev/null 2>&1; do
     ((SECONDS - started >= LOGIN_TIMEOUT_SECONDS)) && return 1
     sleep 5
   done
@@ -340,7 +355,7 @@ gh_is_new_enough() {
 find_bumps() {
   local since
   since=$(jq -rn --argjson days "$MAX_AGE_DAYS" 'now - $days * 86400 | strftime("%Y-%m-%d")')
-  gh search prs --owner "$OWNER" --author app/dependabot --state open --archived=false --created ">=$since" \
+  repo_gh search prs --owner "$OWNER" --author app/dependabot --state open --archived=false --created ">=$since" \
     --limit 100 --json number,repository,createdAt | jq -er 'sort_by(.repository.nameWithOwner, .createdAt)
       | (map("\(.repository.nameWithOwner) \(.number)") | join("\n"))'
 }
@@ -349,17 +364,17 @@ mark_read() {
   local thread
   thread=$(jq -r --argjson result "$1" 'select(.repository.full_name == $result.repo
     and ((.subject.url // "") | endswith("/pulls/\($result.number)"))).id' "$2")
-  [[ -z $thread ]] || gh api -X PATCH "notifications/threads/$thread" >/dev/null 2>&1
+  [[ -z $thread ]] || notifications_gh api -X PATCH "notifications/threads/$thread" >/dev/null 2>&1
 }
 
 run() {
   local directory=$1 bumps repo number result digest
   gh_is_new_enough || { fail_run "gh is too old, it must be $MIN_GH_VERSION or newer"; return 1; }
-  wait_for_github || { fail_run "cannot reach GitHub, or gh is not logged in"; return 1; }
-  gh api --paginate notifications | jq -c '.[]' >"$directory/notifications" ||
+  wait_for_github || { fail_run "cannot reach GitHub, or the GitHub token does not work"; return 1; }
+  notifications_gh api --paginate notifications | jq -c '.[]' >"$directory/notifications" ||
     { fail_run "cannot read the notifications"; return 1; }
   bumps=$(find_bumps) || { fail_run "cannot read the pull requests"; return 1; }
-  gh search prs --owner "$OWNER" --state open --head "$ADVISORY_BRANCH" --json number,repository,title,url,author |
+  repo_gh search prs --owner "$OWNER" --state open --head "$ADVISORY_BRANCH" --json number,repository,title,url,author |
     jq -e --arg author "$ADVISORY_AUTHOR" 'map(select(.author.login == $author))' >"$directory/advisories" || { fail_run "cannot read the security pull requests"; return 1; }
 
   : >"$directory/results"
