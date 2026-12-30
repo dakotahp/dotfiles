@@ -197,7 +197,7 @@ The `bin/` directory is on `$PATH` and contains:
 
 1. Create two GitHub tokens, so that the job cannot open private repos of any organization:
 
-   * A [fine-grained token](https://github.com/settings/personal-access-tokens/new) for all repositories that you own. Repository permissions: Contents, Pull requests and Workflows (read and write), Actions and Commit statuses (read-only).
+   * A [fine-grained token](https://github.com/settings/personal-access-tokens/new) for all repositories that you own. Repository permissions: Contents, Pull requests, Workflows and Actions (read and write), Commit statuses (read-only).
    * A [classic token](https://github.com/settings/tokens/new) with only the `notifications` scope. GitHub has no fine-grained access to notifications.
 
    Without these tokens, the job uses the `gh` login of the machine.
@@ -219,7 +219,7 @@ The `bin/` directory is on `$PATH` and contains:
    0 4 * * * $HOME/.local/bin/github-digest --merge --publish >>$HOME/.local/state/github-digest.log 2>&1
    ```
 
-It merges a bump only if Dependabot wrote every commit, only dependency files change, the version is a patch or a minor, and CI passes after a rebase. Everything else goes under "Needs you" in the digest. It ignores bumps that are more than 30 days old. It reads CI results from GitHub Actions and commit statuses. For checks from other GitHub Apps, such as code scanning, it uses the merge state that GitHub gives the PR, because fine-grained tokens cannot read those checks. If it cannot write to the vault, it prints the digest to the log.
+It merges a bump only if Dependabot wrote every commit, only dependency files change, the version is a patch or a minor, and CI passes after a rebase. If a CI job never started because GitHub had no free machine, it starts that job again, once per run. Everything else goes under "Needs you" in the digest. It ignores bumps that are more than 30 days old. It reads CI results from GitHub Actions and commit statuses. For checks from other GitHub Apps, such as code scanning, it uses the merge state that GitHub gives the PR, because fine-grained tokens cannot read those checks. If it cannot write to the vault, it prints the digest to the log.
 
 ## Operating System Support
 

@@ -110,7 +110,7 @@ checks() {
   local sha=$1
   shift
   printf '%s\n' "$@" | jq -R . | jq -s --arg sha "$sha" '
-    [to_entries[] | select(.value != "") | {name: "job\(.key + 1)",
+    [to_entries[] | select(.value != "") | {id: (.key + 1), name: "job\(.key + 1)",
       status: (if .value == "RUNNING" then "in_progress" else "completed" end),
       conclusion: (if .value == "RUNNING" then null else (.value | ascii_downcase) end)}]
     | {headRefOid: $sha, mergeStateStatus: "CLEAN", workflow_runs: ., total_count: length, statuses: []}'
@@ -134,6 +134,12 @@ gh() {
     ci_answer
     ;;
   "api repos/me/app/actions/runs?head_sha="*) [[ ! -f $fake/no-runs ]] && ci_answer ;;
+  "api repos/me/app/actions/runs/"*"/jobs?"*)
+    [[ ! -f $fake/no-jobs ]] || return 1
+    ci_answer | jq --arg id "$(sed 's|.*/runs/\([0-9]*\)/jobs.*|\1|' <<<"$2")" '{jobs: [.workflow_runs[] | select(.id == ($id | tonumber))
+      | .jobs // [{name, conclusion, steps: [{name: "Test"}]}] | .[]]}'
+    ;;
+  "api -X POST repos/me/app/actions/runs/"*"/rerun-failed-jobs") [[ ! -f $fake/rerun-refused ]] ;;
   "api repos/me/app/commits/"*"/status?"*) [[ ! -f $fake/no-statuses ]] && ci_answer ;;
   "pr view"*)
     if [[ -f $fake/pr-seen && -f $fake/pr-2.json ]]; then cat "$fake/pr-2.json" && return; fi
@@ -245,6 +251,64 @@ test_process_pr_new_commit_between_polls() {
 add_status() {
   jq --arg context "$1" --arg state "$2" '.statuses += [{$context, $state}]' "$fake/ci-1.json" >"$fake/ci-new.json"
   mv "$fake/ci-new.json" "$fake/ci-1.json"
+}
+
+stuck_checks() {
+  checks abc SUCCESS CANCELLED | jq '.workflow_runs[1].jobs = [
+    {name: "check (ubuntu)", conclusion: "success", steps: [{name: "Test"}]},
+    {name: "check (macos)", conclusion: "cancelled", steps: []}]'
+}
+
+reruns() {
+  grep -c 'rerun-failed-jobs$' "$fake/calls"
+}
+
+test_ci_retry() {
+  fake_gh
+  MERGE=1
+  stuck_checks >"$fake/ci-1.json"
+  checks abc SUCCESS RUNNING >"$fake/ci-2.json"
+  checks abc SUCCESS SUCCESS >"$fake/ci-3.json"
+  local CI_TIMEOUT_SECONDS=5
+  assert_equal "job that never started passes on the retry" "merged: " "$(outcome)"
+  assert_equal "retries only the failed run" "api -X POST repos/me/app/actions/runs/2/rerun-failed-jobs" \
+    "$(grep rerun "$fake/calls")"
+}
+
+test_ci_retry_answers_late() {
+  fake_gh
+  MERGE=1
+  stuck_checks >"$fake/ci-1.json"
+  stuck_checks >"$fake/ci-2.json"
+  checks abc SUCCESS SUCCESS >"$fake/ci-3.json"
+  local CI_TIMEOUT_SECONDS=5 CI_START_GRACE_SECONDS=5
+  assert_equal "GitHub still shows the old result after the retry" "merged: " "$(outcome)"
+  assert_equal "GitHub still shows the old result, one retry" 1 "$(reruns)"
+}
+
+test_ci_retry_limits() {
+  MERGE=1
+  local CI_TIMEOUT_SECONDS=5
+  fake_gh && stuck_checks >"$fake/ci-1.json"
+  assert_equal "no machine twice" "needs_you: GitHub had no free machine for check (macos), the next run tries again" "$(outcome)"
+  assert_equal "no machine twice, one retry" 1 "$(reruns)"
+  fake_gh && stuck_checks >"$fake/ci-1.json" && touch "$fake/rerun-refused"
+  assert_equal "retry refused" "needs_you: GitHub had no free machine for check (macos), and it refused the retry" "$(outcome)"
+  fake_gh && stuck_checks | jq '.workflow_runs[0].conclusion = "failure"' >"$fake/ci-1.json"
+  assert_equal "real failure beside a job that never started" "needs_you: CI failed: job1" "$(outcome)"
+  assert_equal "real failure, no retry" 0 "$(reruns)"
+  fake_gh && checks abc FAILURE | jq '.workflow_runs[0].jobs = [
+    {name: "lint", conclusion: "success", steps: [{}]}, {name: "image", conclusion: "failure", steps: [{}]}]' >"$fake/ci-1.json"
+  assert_equal "names the job that failed" "needs_you: CI failed: image" "$(outcome)"
+  fake_gh && checks abc FAILURE | jq '.workflow_runs[0].jobs = []' >"$fake/ci-1.json"
+  assert_equal "run that failed without jobs" "needs_you: CI failed: job1" "$(outcome)"
+  assert_equal "run that failed without jobs, no retry" 0 "$(reruns)"
+  fake_gh && stuck_checks >"$fake/ci-1.json" && touch "$fake/no-jobs"
+  assert_equal "jobs cannot be read" "needs_you: CI failed: job2" "$(outcome)"
+  assert_equal "jobs cannot be read, no retry" 0 "$(reruns)"
+  fake_gh && stuck_checks >"$fake/ci-1.json" && MERGE=0
+  outcome >/dev/null
+  assert_equal "practice run, no retry" 0 "$(reruns)"
 }
 
 test_process_pr_commit_status() {
