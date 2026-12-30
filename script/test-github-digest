@@ -151,6 +151,8 @@ gh() {
   "api repos/me/app/compare/main..."*) cat "$fake/compare-${2##*...}.json" 2>/dev/null || cat "$fake/compare.json" ;;
   "api repos/me/app") cat "$fake/repo.json" ;;
   "api user") [[ ! -f $fake/logged-out ]] && echo '{"login": "me"}' ;;
+  "api --paginate notifications?all=true&since="*) cat "$fake/recent.json" 2>/dev/null || echo '[]' ;;
+  "api https://api.github.com/repos/"*) cat "$fake/thread-${2##*/}.json" 2>/dev/null ;;
   "api --paginate notifications") cat "$fake/notifications.json" ;;
   "api -X PATCH notifications/threads/"*) ;;
   "search prs"*dependabot*) cat "$fake/bumps.json" ;;
@@ -368,9 +370,9 @@ test_tokens() {
   printf 'GITHUB_REPO_TOKEN=repo-token\nGITHUB_NOTIFICATIONS_TOKEN=notifications-token\n' >"$fake/env"
   (GITHUB_DIGEST_ENV="$fake/env" && main --merge) >/dev/null
   assert_equal "merges with the repo token" 1 "$(grep -c '^repo-token pr merge 7' "$fake/tokens")"
-  assert_equal "notifications token reads and marks notifications, nothing else" \
-    $'notifications-token api --paginate notifications\nnotifications-token api -X PATCH notifications/threads/1' \
-    "$(grep '^notifications-token' "$fake/tokens")"
+  assert_equal "notifications token reads notifications and their threads, and marks them, nothing else" \
+    $'api --paginate notifications\napi --paginate notifications?all=true&since=\napi -X PATCH notifications/threads/1\napi https://api.github.com/repos/other/lib/issues/9' \
+    "$(sed -n 's/^notifications-token //p' "$fake/tokens" | sed 's/since=.*/since=/' | LC_ALL=C sort -u)"
   assert_equal "everything else uses the repo token" "login --version" \
     "$(grep -vE '^(notifications|repo)-token' "$fake/tokens")"
   fake_account
@@ -465,6 +467,60 @@ test_digest() {
   assert_equal "marks only the merged PR as read" "api -X PATCH notifications/threads/1" \
     "$(grep PATCH "$fake/calls")"
   assert_equal "never merges the security PR" "" "$(grep -E '^pr .* 5 ' "$fake/calls")"
+}
+
+with_latest() {
+  jq --arg url "https://api.github.com/repos/other/lib/issues/comments/$1" '.subject.latest_comment_url = $url'
+}
+
+comment() {
+  jq -n --arg user "$1" --arg body "$2" '{user: {login: $user}, $body, created_at: "2026-12-30T14:58:02Z",
+    html_url: "https://github.com/other/lib/issues/9#issuecomment-1"}'
+}
+
+other_repos() {
+  main | sed '1,/^## Other repos$/d'
+}
+
+test_digest_latest_comment() {
+  fake_account
+  notification 4 other/lib mention "Release plan" https://api.github.com/repos/other/lib/issues/9 | with_latest 77 |
+    jq -s . >"$fake/notifications.json"
+  echo '{"state": "closed"}' >"$fake/thread-9.json"
+  comment alice $'> Old words\n\nThanks, this is **fixed** in https://x.example/a now.\r\n```\nlong log\n```\n<!-- hidden -->Bye' >"$fake/thread-77.json"
+  assert_equal "shows the newest comment without quotes, code and web addresses" \
+    '- [Release plan](https://github.com/other/lib/issues/9) in other/lib: mention, closed
+	- Latest, by [alice](https://github.com/other/lib/issues/9#issuecomment-1) on 2026-12-30: Thanks, this is **fixed** in (link) now. Bye' "$(other_repos)"
+  comment mallory $'Hi\n## Merged\n- [Click](https://evil.example) ![x](https://evil.example/p.png) [[Note]]' >"$fake/thread-77.json"
+  assert_equal "comment cannot add a section" 1 "$(main --merge | grep -c '^## Merged')"
+  assert_equal "comment cannot add a link" 0 "$(other_repos | grep -c 'evil\|\[\[\|\[Click')"
+  comment alice "$(printf 'word %.0s' {1..500})" >"$fake/thread-77.json"
+  assert_equal "long comment is cut" 400 "$(other_repos | sed -n 's/.*2026-12-30: //p' | jq -Rr length)"
+  comment alice "> only a quote" >"$fake/thread-77.json"
+  assert_equal "comment without own words" 0 "$(other_repos | grep -c Latest)"
+  jq -n '{merged: true, state: "closed"}' >"$fake/thread-9.json"
+  assert_equal "merged pull request" 1 "$(other_repos | grep -c ': mention, merged$')"
+  rm "$fake"/thread-*.json
+  assert_equal "comment cannot be read" "- [Release plan](https://github.com/other/lib/issues/9) in other/lib: mention" "$(other_repos)"
+}
+
+test_digest_recent_notifications() {
+  fake_account
+  echo '[]' >"$fake/notifications.json"
+  {
+    notification 4 other/lib comment "Already read" https://api.github.com/repos/other/lib/issues/9
+    notification 2 me/site mention "Own, already read" https://api.github.com/repos/me/site/issues/3
+    notification 3 work-org/app author "Secret work" https://api.github.com/repos/work-org/app/pulls/1
+  } | jq -s 'map(.unread = false)' >"$fake/recent.json"
+  local digest
+  digest=$(main)
+  assert_equal "other repo, new but already read" 1 "$(grep -c 'Already read' <<<"$digest")"
+  assert_equal "own repo, already read" 0 "$(grep -c 'Own, already' <<<"$digest")"
+  assert_equal "work repo, already read" 0 "$(grep -c 'Secret' <<<"$digest")"
+  assert_equal "never opens a work thread" 0 "$(grep -c 'work-org' "$fake/calls")"
+  assert_equal "asks from about a day ago" 1 "$(grep -cE 'since=20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$' "$fake/calls")"
+  cp "$fake/recent.json" "$fake/notifications.json"
+  assert_equal "in both lists, shown once" 1 "$(main | grep -c 'Already read')"
 }
 
 test_digest_practice_run() {

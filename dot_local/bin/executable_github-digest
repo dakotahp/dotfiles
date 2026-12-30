@@ -16,6 +16,7 @@ ADVISORY_AUTHOR="github-actions[bot]"
 MIN_GH_VERSION="2.53.0"
 MAX_AGE_DAYS=30
 MAX_ITEMS=10
+NEW_HOURS=25
 VAULT="Personal"
 NOTE_PATH="0_Inbox/GitHub Digest.md"
 GITHUB_DIGEST_ENV=${GITHUB_DIGEST_ENV:-${XDG_CONFIG_HOME:-$HOME/.config}/github-digest/env}
@@ -262,12 +263,47 @@ process_pr() {
 }
 
 TITLE_JQ='
-  def clean_title:
+  def clean($max):
     gsub("[\\[\\]<>`$\\\\[:cntrl:][:space:]]+|%%+|==+|#(?=[^0-9 ])"; " ") | gsub(" +"; " ") | ltrimstr(" ") | rtrimstr(" ")
-    | if length > 120 then .[:119] + "…" else . end;'
+    | if length > $max then .[:$max - 1] + "…" else . end;
+  def clean_title: clean(120);
+  def excerpt:
+    split("\n") | map(select(test("^ *>") | not)) | join("\n") | .[:5000]
+    | gsub("```[\\s\\S]*?```|<!--[\\s\\S]*?-->"; " ") | gsub("https?://[^\\s)>]+"; "(link)") | gsub("\\(\\(link\\)\\)"; "(link)")
+    | clean(400);'
+
+OTHERS_JQ='
+  def skipped($skip): .repository.owner.login as $owner | $skip | split(" ") | index($owner) != null;'
 
 clean_title() {
   jq -rn --arg title "$1" "$TITLE_JQ \$title | clean_title"
+}
+
+list_notifications() {
+  local since
+  since=$(jq -nr --argjson hours "$NEW_HOURS" 'now - $hours * 3600 | floor | todate')
+  {
+    notifications_gh api --paginate "notifications?all=true&since=$since" || return 1
+    notifications_gh api --paginate notifications || return 1
+  } | jq -cs 'add // [] | reduce .[] as $note ([]; if any(.[]; .id == $note.id) then . else . + [$note] end) | .[]'
+}
+
+read_threads() {
+  local id thread latest state
+  jq -rs --arg owner "$OWNER" --arg skip "$SKIP_OWNERS" --argjson max "$MAX_ITEMS" "$OTHERS_JQ"'
+    def api_url: if . != null and test("^https://api\\.github\\.com/repos/\\S+$") then . else "none" end;
+    map(select(.repository.owner.login != $owner and (skipped($skip) | not)))[:$max][]
+    | [.id, (.subject.url | api_url), ((.subject.latest_comment_url // .subject.url) | api_url)] | @tsv' "$1" |
+    while IFS=$'\t' read -r id thread latest; do
+      [[ $latest != none ]] || continue
+      state=$(notifications_gh api "$thread" 2>/dev/null </dev/null) || state='{}'
+      latest=$(notifications_gh api "$latest" 2>/dev/null </dev/null) || latest='{}'
+      printf '%s\n%s\n' "${state:-null}" "${latest:-null}" | jq -cs --arg id "$id" "$TITLE_JQ"'
+        {$id, state: (if .[0].merged == true then "merged" elif .[0].state == "closed" then "closed" else null end),
+          author: ((.[1].user.login // .[1].author.login // "unknown") | clean(40)), text: (.[1].body // "" | excerpt),
+          date: (.[1].created_at // "" | .[:10]),
+          url: (.[1].html_url // "" | select(test("^https://github\\.com/[^\\s()]+$")) // "")}' 2>/dev/null
+    done
 }
 
 digest_header() {
@@ -276,8 +312,8 @@ digest_header() {
 
 render_digest() {
   digest_header
-  jq -rn --slurpfile results "$1" --slurpfile advisories "$2" --slurpfile notifications "$3" \
-    --arg owner "$OWNER" --arg skip "$SKIP_OWNERS" --argjson max "$MAX_ITEMS" --argjson merge "$MERGE" "$TITLE_JQ"'
+  jq -rn --slurpfile results "$1" --slurpfile advisories "$2" --slurpfile notifications "$3" --slurpfile threads "$4" \
+    --arg owner "$OWNER" --arg skip "$SKIP_OWNERS" --argjson max "$MAX_ITEMS" --argjson merge "$MERGE" "$TITLE_JQ$OTHERS_JQ"'
     def web_url:
       .repository.full_name as $repo
       | (.subject.url // "") as $url
@@ -287,6 +323,9 @@ render_digest() {
         else "https://github.com/\($repo)" end;
     def item($title; $url; $repo; $note):
       "- [\($title | clean_title)](\($url)) in \($repo)" + (if $note == "" then "" else ": \($note | clean_title)" end);
+    def latest:
+      if (.text // "") == "" or .url == "" then ""
+      else "\n\t- Latest, by [\(.author)](\(.url)) on \(.date): \(.text)" end;
     def section($name):
       "## \($name)",
       (if length == 0 then "- None" else .[:$max][] end),
@@ -294,19 +333,20 @@ render_digest() {
     def with_result($result): map(select(.result == $result) | item(.title; .url; .repo; .reason));
 
     ($advisories | add // []) as $advisories
-    | ($notifications | map({owner: .repository.owner.login, repo: .repository.full_name, url: web_url,
-        title: (.subject.title // "Untitled"), reason: (.reason | gsub("_"; " "))})
-      | map(select(.owner as $o | $skip | split(" ") | index($o) | not))) as $notes
+    | ($notifications | map(select(skipped($skip) | not) | .id as $id | {owner: .repository.owner.login, repo: .repository.full_name,
+        url: web_url, title: (.subject.title // "Untitled"), reason: (.reason | gsub("_"; " ")), read: (.unread == false),
+        thread: ([$threads[] | select(.id == $id)][0] // {})})) as $notes
     | ([$results[].url] + [$advisories[].url]) as $listed
     | ($results | if $merge == 1 then with_result("merged") | section("Merged")
         else with_result("would_merge") | section("Would merge if CI passes") end),
       "",
       (($advisories | map(item(.title; .url; .repository.nameWithOwner; "security update, can block other bumps")))
         + ($results | with_result("needs_you"))
-        + ($notes | map(select(.owner == $owner and (.url | IN($listed[]) | not)) | item(.title; .url; .repo; .reason)))
+        + ($notes | map(select(.owner == $owner and (.read | not) and (.url | IN($listed[]) | not)) | item(.title; .url; .repo; .reason)))
         | section("Needs you")),
       "",
-      ($notes | map(select(.owner != $owner) | item(.title; .url; .repo; .reason)) | section("Other repos"))'
+      ($notes | map(select(.owner != $owner)
+        | item(.title; .url; .repo; [.reason, .thread.state // empty] | join(", ")) + (.thread | latest)) | section("Other repos"))'
 }
 
 vault_request() {
@@ -416,7 +456,7 @@ run() {
   local directory=$1 bumps repo number result digest
   gh_is_new_enough || { fail_run "gh is too old, it must be $MIN_GH_VERSION or newer"; return 1; }
   wait_for_github || { fail_run "cannot reach GitHub, or the GitHub token does not work"; return 1; }
-  notifications_gh api --paginate notifications | jq -c '.[]' >"$directory/notifications" ||
+  list_notifications >"$directory/notifications" ||
     { fail_run "cannot read the notifications"; return 1; }
   bumps=$(find_bumps) || { fail_run "cannot read the pull requests"; return 1; }
   repo_gh search prs --owner "$OWNER" --state open --head "$ADVISORY_BRANCH" --json number,repository,title,url,author |
@@ -430,7 +470,8 @@ run() {
     [[ $(jq -r .result <<<"$result") != merged ]] || mark_read "$result" "$directory/notifications"
   done <<<"$bumps"
 
-  digest=$(render_digest "$directory/results" "$directory/advisories" "$directory/notifications") ||
+  read_threads "$directory/notifications" >"$directory/threads"
+  digest=$(render_digest "$directory/results" "$directory/advisories" "$directory/notifications" "$directory/threads") ||
     { fail_run "cannot build the digest"; return 1; }
   deliver "$digest"
 }

@@ -221,6 +221,8 @@ The `bin/` directory is on `$PATH` and contains:
 
 It merges a bump only if Dependabot wrote every commit, only dependency files change, the version is a patch or a minor, and CI passes after a rebase. If a CI job never started because GitHub had no free machine, it starts that job again, once per run. Everything else goes under "Needs you" in the digest. It ignores bumps that are more than 30 days old. It reads CI results from GitHub Actions and commit statuses. For checks from other GitHub Apps, such as code scanning, it uses the merge state that GitHub gives the PR, because fine-grained tokens cannot read those checks. If it cannot write to the vault, it prints the digest to the log.
 
+"Other repos" lists notifications from repos that you do not own, without the owners in `SKIP_OWNERS`. It shows everything new since the last run, read or not, and older items that are still unread. Each item has the start of its newest comment. The job cannot read comments in private repos, so those items show only the title.
+
 ## Operating System Support
 
 The following OSes are supported at this time:
