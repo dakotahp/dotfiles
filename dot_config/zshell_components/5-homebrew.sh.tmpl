@@ -1,0 +1,4 @@
+{{ if eq .chezmoi.os "darwin" -}}
+# Homebrew does not link these because macOS ships older copies.
+export PATH="/opt/homebrew/opt/curl/bin:/opt/homebrew/opt/ssh-copy-id/bin:$PATH"
+{{ end -}}

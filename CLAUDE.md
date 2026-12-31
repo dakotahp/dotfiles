@@ -87,8 +87,9 @@ Not deployed by chezmoi (listed in `.chezmoiignore`). Added to `$PATH` via `dot_
 
 ## Conventions
 
-- Commit directly to master. This repo uses no feature branches or pull requests, and sets `hooks.allowMasterCommit` so the pre-commit hook allows it.
-- Work in the main checkout on master. Do not create a branch or a worktree. Commit to master once I approve the change.
+- Changes end up on master. Do not open pull requests or push other branches.
+- Branches and worktrees are fine for the work itself. Once I approve the change, merge it into local master (`git merge --ff-only`), then remove the worktree and branch.
+- Committing directly on master is also fine. The repo sets `hooks.allowMasterCommit` so the pre-commit hook allows it.
 - 2-space indentation, UTF-8, LF line endings (`.editorconfig`)
 - Files ignored by chezmoi are listed in `.chezmoiignore`
 - XDG Base Directory Specification is enforced — tools should not pollute `$HOME`
