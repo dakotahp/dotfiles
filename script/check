@@ -67,6 +67,8 @@ while IFS= read -r script; do
   fi
 done < <(find bin script .chezmoiscripts dot_local/bin -type f -not -name '*.tmpl' | sort)
 
+script/privacy-check || failures=$((failures + 1))
+
 echo "== github-digest tests"
 script/test-github-digest >"$work/err" 2>&1 || fail "script/test-github-digest" "$work/err"
 

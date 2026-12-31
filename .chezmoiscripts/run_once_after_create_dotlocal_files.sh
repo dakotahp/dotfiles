@@ -59,4 +59,8 @@ create_local_file "$HOME_DIR/.aliases.local" ".aliases.local"
 # Create .zprofile.local if it doesn't exist
 create_local_file "$ZSH_DIR/.zprofile.local" ".zprofile.local"
 
+# One private word per line, for script/privacy-check
+mkdir -p "$HOME_DIR/.config/dotfiles"
+create_local_file "$HOME_DIR/.config/dotfiles/private-words" "private-words"
+
 echo "Local configuration files check complete!"

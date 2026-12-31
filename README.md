@@ -68,6 +68,7 @@ Chezmoi creates these files on first run for per-machine customization. They are
 * `~/.gitconfig.local`: extra git config
 * `~/.aliases.local`: extra aliases
 * `~/.env.local`: extra environment variables (machine-specific secrets, paths, etc.)
+* `~/.config/dotfiles/private-words`: words that must not enter this repo, one per line
 
 `~/.config/mise/config.toml` holds extra or changed mise tool versions for one machine. The repo's baseline is `~/.config/mise/conf.d/baseline.toml`, and `config.toml` wins when both set a tool. `mise use -g` writes to `config.toml`, so the baseline stays as the repo has it.
 
@@ -78,6 +79,16 @@ Use these for anything specific to one machine that shouldn't be committed.
 `~/.env` is rendered from `private_dot_env.tmpl`, which reads values out of 1Password. The values are baked in at `chezmoi apply` time, so shell startup has no runtime dependency on 1Password, but **1Password has to be unlocked when you run `chezmoi apply`** or the render fails.
 
 Machine-specific values go in `~/.env.local` instead, which is untracked.
+
+### Privacy checks
+
+This repo is public, so three checks look for private details before they get out:
+
+* `script/privacy-check` runs as part of `script/check`. It fails on secrets (`gitleaks`), on email addresses that are not in its allowed list, and on new uses of a word from `~/.config/dotfiles/private-words`.
+* `script/privacy-review` asks Claude to read the unpushed commits. Run it before a push. It can miss things.
+* GitHub push protection blocks a push that contains a known type of key or token.
+
+The `/start-day` skill reads the work calendar ID from `WORK_CALENDAR_ID`. Export it in `~/.env.local`.
 
 ### 1Password over SSH
 
@@ -194,7 +205,6 @@ On Omarchy, chezmoi also adds natural mouse scrolling to `~/.config/hypr/input.l
 
 The `bin/` directory is on `$PATH` and contains:
 
-* **branch-manager**: lists git branches sorted by recency, detects merged branches, optional cleanup with `--clean`
 * **gday**: daily setup runner; reads `GDAY_STEPS` from a project-local `.env.gday` file and executes each step
 * **abs-upload**: uploads audio files to Audiobookshelf as podcast episodes (`-p` podcast, `-t` episode title, `-l` library); default podcast is "YouTube Videos"; reads the server URL and API key from 1Password, or `ABS_URL` and `ABS_TOKEN`; used by the `/video-to-podcast` skill
 * **host-color**: sets the prompt color of this machine's hostname; shows a list to pick from, or takes a color name; `auto` goes back to the color picked from the hostname

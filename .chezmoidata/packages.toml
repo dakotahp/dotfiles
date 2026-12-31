@@ -1,6 +1,6 @@
 [package]
 [package.common] # Package names common to all platforms
-names = ["bat", "git", "curl", "jq", "rsync", "shellcheck", "tree", "ripgrep", "wget", "zsh"]
+names = ["bat", "git", "gitleaks", "curl", "jq", "rsync", "shellcheck", "tree", "ripgrep", "wget", "zsh"]
 [package.yay]
 names = ["fastmail", "git-spice-bin", "lazydocker", "lazygit", "neovim"]
 [package.homebrew]

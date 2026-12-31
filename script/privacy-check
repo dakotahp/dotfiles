@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+cd "$(dirname "$0")/.." || exit 1
+
+words_file="${PRIVATE_WORDS_FILE:-$HOME/.config/dotfiles/private-words}"
+allowed_emails='^(git@github\.com|git@dakotahpena\.dev|noreply@.+|.+@([a-z0-9-]+\.)*example(\.[a-z]+)?)$'
+
+failures=0
+work=$(mktemp -d "${TMPDIR:-/tmp}/privacy.XXXXXX") || exit 1
+trap 'rm -rf "$work"' EXIT
+
+fail() {
+  echo "FAIL $1"
+  sed 's/^/  /' "$2"
+  failures=$((failures + 1))
+}
+
+mkdir "$work/files"
+while IFS= read -r -d '' file; do
+  [ -f "$file" ] && [ ! -L "$file" ] || continue
+  mkdir -p "$work/files/$(dirname "$file")"
+  cp "$file" "$work/files/$file" || exit 1
+done < <(git ls-files -z --cached --others --exclude-standard)
+
+echo "== secrets"
+if ! command -v gitleaks >/dev/null; then
+  echo "gitleaks is not installed. Run chezmoi apply, or install it by hand." >"$work/out"
+  fail "secret scan did not run" "$work/out"
+else
+  gitleaks dir --redact --no-banner -v "$work/files" >"$work/out" 2>&1 \
+    || fail "gitleaks: current files" "$work/out"
+  gitleaks git --redact --no-banner -v --log-opts=origin/master..HEAD . >"$work/out" 2>&1 \
+    || fail "gitleaks: unpushed commits" "$work/out"
+fi
+
+echo "== email addresses"
+(cd "$work/files" && grep -rnIoE '[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}' .) \
+  | while IFS= read -r hit; do
+    grep -qiE "$allowed_emails" <<<"${hit##*:}" || echo "${hit#./}"
+  done >"$work/out"
+[ ! -s "$work/out" ] || fail "email address not in allowed_emails (script/privacy-check)" "$work/out"
+
+echo "== private words"
+grep -vE '^[[:space:]]*(#|$)' "$words_file" >"$work/words" 2>/dev/null
+if [ ! -s "$work/words" ]; then
+  echo "skip: no words in $words_file"
+elif ! base=$(git merge-base HEAD origin/master 2>"$work/out"); then
+  fail "private words: cannot find origin/master" "$work/out"
+else
+  {
+    git diff --no-ext-diff --no-color --no-renames -U0 --dst-prefix=b/ "$base" \
+      | awk '/^\+\+\+ / { file = substr($0, 7); print file; next } /^\+/ { print file ": " substr($0, 2) }'
+    while IFS= read -r -d '' file; do
+      [ -f "$work/files/$file" ] || continue
+      echo "$file"
+      awk -v file="$file" '{ print file ": " $0 }' "$work/files/$file"
+    done < <(git ls-files -z --others --exclude-standard)
+    git log --format='commit %h: %B' "$base..HEAD"
+  } >"$work/added"
+  if grep -iF -f "$work/words" "$work/added" >"$work/out"; then
+    fail "private word in unpushed work" "$work/out"
+  fi
+fi
+
+[ "$failures" -eq 0 ]

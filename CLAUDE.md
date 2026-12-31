@@ -16,7 +16,7 @@ chezmoi cd                 # Navigate to this source repo
 chezmoi data               # Show template data (work_computer, dev_computer, etc.)
 ```
 
-Run `script/check` before every commit. It renders every template for four machine profiles (Mac work, Mac personal, Arch, other Linux), validates rendered JSON and TOML, and runs `shellcheck` on the bash scripts. Templates that read secrets from 1Password are skipped.
+Run `script/check` before every commit. It renders every template for four machine profiles (Mac work, Mac personal, Arch, other Linux), validates rendered JSON and TOML, runs `shellcheck` on the bash scripts, and runs `script/privacy-check`. Templates that read secrets from 1Password are skipped.
 
 ## Chezmoi Template System
 
@@ -71,6 +71,7 @@ Files not managed by chezmoi for per-machine customization (created by `run_once
 - `~/.gitconfig.local` — extra git config
 - `~/.aliases.local` — extra aliases
 - `~/.env.local` — extra environment variables
+- `~/.config/dotfiles/private-words` — words that `script/privacy-check` must keep out of this repo
 
 `~/.config/mise/config.toml` is also local, but mise creates it, not the script. It overrides the repo's baseline in `~/.config/mise/conf.d/baseline.toml` (source: `dot_config/mise/conf.d/baseline.toml.tmpl`). Put baseline tools in the template, never in `config.toml`.
 
@@ -80,13 +81,15 @@ Source for `~/.config/claude/`: global `CLAUDE.md`, `settings.json.tmpl`, `skill
 
 ### Utility Scripts (`bin/`)
 
-Not deployed by chezmoi (listed in `.chezmoiignore`). Added to `$PATH` via `dot_config/zsh/dot_zshrc.tmpl`. Notable: `branch-manager` (git branch lifecycle), `gday` (daily setup runner), `signoff` (CI validation + signed tag creation), `abs-upload` (upload audio to Audiobookshelf as podcast episodes). The README "Utility Scripts" section lists every script in `bin/` and `dot_local/bin/`; update it when you add one.
+Not deployed by chezmoi (listed in `.chezmoiignore`). Added to `$PATH` via `dot_config/zsh/dot_zshrc.tmpl`. Notable: `gday` (daily setup runner), `signoff` (CI validation + signed tag creation), `abs-upload` (upload audio to Audiobookshelf as podcast episodes). The README "Utility Scripts" section lists every script in `bin/` and `dot_local/bin/`; update it when you add one.
 
 `dot_local/bin/` is deployed to `~/.local/bin` (e.g. `merge-window`, `caffeinate-toggle`, `claude-vault-context`).
 
 ## Pre-commit
 
 `script/check` is the full lint and test step for this repo. Run it before every commit and push.
+
+This repo is public. `script/privacy-check` looks for secrets, email addresses, and words from `~/.config/dotfiles/private-words`. Never copy words from that file into the repo. Before a push, run `script/privacy-review`, which asks Claude to look for private details in the unpushed commits.
 
 ## Conventions
 

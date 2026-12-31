@@ -39,8 +39,9 @@ obsidian daily:path vault=ObsidianPersonal
 obsidian eval vault=ObsidianPersonal code="app.vault.adapter.basePath"
 
 # Phase 2 bootstrap reads: fire now so results accumulate while Phase 1 runs
+# Get the calendar ID first with `printenv WORK_CALENDAR_ID`. If it is empty, skip the calendar and say so.
 mcp__claude_ai_Google_Calendar__list_events(
-  calendarId="dakotah.pena@apartmentiq.io",
+  calendarId="<WORK_CALENDAR_ID>",
   startTime="<today>T00:00:00",
   endTime="<today>T23:59:59",
   orderBy="startTime",
