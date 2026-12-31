@@ -2,7 +2,7 @@
 [package.common] # Package names common to all platforms
 names = ["bat", "git", "curl", "jq", "rsync", "shellcheck", "tree", "ripgrep", "wget", "zsh"]
 [package.yay]
-names = ["git-spice-bin", "lazydocker", "lazygit", "neovim"]
+names = ["fastmail", "git-spice-bin", "lazydocker", "lazygit", "neovim"]
 [package.homebrew]
 names = [
   "chezmoi",
