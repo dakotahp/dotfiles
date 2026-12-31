@@ -182,7 +182,7 @@ The dotfiles install and configure the following tools:
 * [mise](https://mise.jdx.dev/): language runtime manager (dev machines only)
 * [lazygit](https://github.com/jesseduffield/lazygit): terminal UI for git
 
-Of those, the ones whose config is tracked in `dot_config/` are git, lazygit, mise, readline, starship, claude, and hypr (Hyprland, only meaningful on Arch). Everything else is installed but runs on defaults.
+Of those, the ones whose config is tracked in `dot_config/` are git, lazygit, mise, readline, starship, and claude. Everything else is installed but runs on defaults.
 
 ## Utility Scripts
 
