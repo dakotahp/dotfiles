@@ -89,6 +89,7 @@ Not deployed by chezmoi (listed in `.chezmoiignore`). Added to `$PATH` via `dot_
 ## Conventions
 
 - Changes end up on master. Do not open pull requests or push other branches.
+- Do not push master unless I ask. I push it myself, so finished work stops at local master.
 - Branches and worktrees are fine for the work itself. Once I approve the change, merge it into local master (`git merge --ff-only`), then remove the worktree and branch.
 - Committing directly on master is also fine. The repo sets `hooks.allowMasterCommit` so the pre-commit hook allows it.
 - 2-space indentation, UTF-8, LF line endings (`.editorconfig`)
