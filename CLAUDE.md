@@ -72,6 +72,8 @@ Files not managed by chezmoi for per-machine customization (created by `run_once
 - `~/.aliases.local` — extra aliases
 - `~/.env.local` — extra environment variables
 
+`~/.config/mise/config.toml` is also local, but mise creates it, not the script. It overrides the repo's baseline in `~/.config/mise/conf.d/baseline.toml` (source: `dot_config/mise/conf.d/baseline.toml.tmpl`). Put baseline tools in the template, never in `config.toml`.
+
 ### Claude Code Config (`dot_config/claude/`)
 
 Source for `~/.config/claude/`: global `CLAUDE.md`, `settings.json.tmpl`, `skills/`, `agents/`, `plugins/`. Always edit here, never the deployed copy; the sandbox blocks writes to the deployed paths. Skills reach the Obsidian vaults through the obsidian-vault MCP server. `.chezmoidata/vaults.toml` holds the work vault path, which only `claude-vault-context` uses.

@@ -69,6 +69,8 @@ Chezmoi creates these files on first run for per-machine customization. They are
 * `~/.aliases.local`: extra aliases
 * `~/.env.local`: extra environment variables (machine-specific secrets, paths, etc.)
 
+`~/.config/mise/config.toml` holds extra or changed mise tool versions for one machine. The repo's baseline is `~/.config/mise/conf.d/baseline.toml`, and `config.toml` wins when both set a tool. `mise use -g` writes to `config.toml`, so the baseline stays as the repo has it.
+
 Use these for anything specific to one machine that shouldn't be committed.
 
 ## Secrets

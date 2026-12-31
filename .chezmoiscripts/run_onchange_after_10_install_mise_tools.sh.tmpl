@@ -1,7 +1,7 @@
 {{ if .dev_computer -}}
 #!/bin/bash
 
-# mise config hash: {{ include "dot_config/mise/config.toml.tmpl" | sha256sum }}
+# mise config hash: {{ include "dot_config/mise/conf.d/baseline.toml.tmpl" | sha256sum }}
 
 set -e
 
