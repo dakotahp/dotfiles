@@ -195,6 +195,7 @@ The `bin/` directory is on `$PATH` and contains:
 * **branch-manager**: lists git branches sorted by recency, detects merged branches, optional cleanup with `--clean`
 * **gday**: daily setup runner; reads `GDAY_STEPS` from a project-local `.env.gday` file and executes each step
 * **abs-upload**: uploads audio files to Audiobookshelf as podcast episodes (`-p` podcast, `-t` episode title, `-l` library); default podcast is "YouTube Videos"; reads the server URL and API key from 1Password, or `ABS_URL` and `ABS_TOKEN`; used by the `/video-to-podcast` skill
+* **host-color**: sets the prompt color of this machine's hostname; shows a list to pick from, or takes a color name; `auto` goes back to the color picked from the hostname
 * **signoff**: pre-commit CI validation; reads `SIGNOFF_CI_STEPS` from a project-local `.env.signoff`, runs them, and creates a signed git tag on success
 
 `dot_local/bin/` is deployed to `~/.local/bin` and contains:

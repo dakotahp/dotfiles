@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+names=(green blue purple cyan orange pink)
+values=(green blue purple cyan 208 205)
+codes=("32" "34" "35" "36" "38;5;208" "38;5;205")
+
+usage() {
+  cat <<EOF
+Usage: host-color [color]
+
+Set the prompt color of this machine's hostname. Without a color, pick from a list.
+
+Colors: ${names[*]}
+Use "auto" to go back to the automatic color.
+EOF
+}
+
+die() {
+  echo "host-color: $1" >&2
+  exit 1
+}
+
+if [ $# -gt 1 ]; then
+  usage >&2
+  exit 2
+fi
+
+choice=${1:-}
+case "$choice" in
+  -h | --help) usage; exit 0 ;;
+esac
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.toml"
+target="${XDG_CONFIG_HOME:-$HOME/.config}/starship.toml"
+[ -f "$config" ] || die "no chezmoi config at $config"
+grep -q '^\[data\]' "$config" || die "no [data] section in $config"
+
+current=$(sed -n 's/^host_color *= *"\(.*\)".*/\1/p' "$config" | head -n 1)
+
+if [ -z "$choice" ]; then
+  host=$(uname -n)
+  host=${host%%.*}
+  for i in "${!names[@]}"; do
+    mark=""
+    [ "${values[$i]}" = "$current" ] && mark=" (current)"
+    printf '%d) \033[1;%sm%s\033[0m  %s%s\n' "$((i + 1))" "${codes[$i]}" "$host" "${names[$i]}" "$mark"
+  done
+  mark=""
+  [ -z "$current" ] && mark=" (current)"
+  auto=$((${#names[@]} + 1))
+  printf '%d) auto, picked from the hostname%s\n' "$auto" "$mark"
+
+  read -r -p "Color [1-$auto]: " number || number=""
+  [ -n "$number" ] || die "nothing changed"
+  [[ "$number" =~ ^[1-9]$ ]] && [ "$number" -le "$auto" ] || die "not in the list: $number"
+  if [ "$number" -eq "$auto" ]; then
+    choice=auto
+  else
+    choice=${names[$((number - 1))]}
+  fi
+fi
+
+value=""
+if [ "$choice" != auto ]; then
+  for i in "${!names[@]}"; do
+    [ "${names[$i]}" = "$choice" ] && value=${values[$i]}
+  done
+  [ -n "$value" ] || die "unknown color: $choice (use ${names[*]} or auto)"
+fi
+
+backup=$(mktemp)
+trap 'rm -f "$backup"' EXIT
+cat "$config" >"$backup"
+
+awk -v value="$value" '
+  /^host_color *=/ { next }
+  { print }
+  /^\[data\]/ && value != "" { printf "host_color = \"%s\"\n", value }
+' "$backup" >"$config"
+
+if ! chezmoi apply "$target"; then
+  cat "$backup" >"$config"
+  die "chezmoi apply failed, so the old setting is back"
+fi
+
+echo "Host color is now $choice. Press Enter to see it."
