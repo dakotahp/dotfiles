@@ -37,20 +37,21 @@ fi
 
 added_lines() {
   awk '
-    /^commit [0-9a-f]+$/ { where = $2; in_diff = 0; next }
-    /^diff --git / { in_diff = 1; next }
-    !in_diff { print where " message: " $0; next }
+    /^commit [0-9a-z]+$/ { where = $2; next }
     /^\+\+\+ / { file = substr($0, 7); print where " " $0; next }
     /^\+/ { print where " " file ": " substr($0, 2) }
   '
 }
 
-diff_flags=(--no-ext-diff --no-textconv --no-color --no-renames -U0 --dst-prefix=b/)
+diff_flags=(--no-ext-diff --no-textconv --no-color --no-renames --dst-prefix=b/)
+range=origin/master..HEAD
 
 unpushed_work() {
-  git log -p --diff-merges=remerge "${diff_flags[@]}" \
-    --format='commit %h%nauthor %an <%ae>%ncommitter %cn <%ce>%n%B' origin/master..HEAD | added_lines || return 1
-  { echo "commit 0"; git diff "${diff_flags[@]}" HEAD; } | added_lines | sed 's/^0 /uncommitted /' || return 1
+  git log --no-patch --format='%h author %an <%ae>%n%h committer %cn <%ce>%n%B' "$range" || return 1
+  git -c core.quotePath=false log --name-only --no-renames --diff-merges=remerge --format='files in %h:' "$range" || return 1
+  git -c core.quotePath=false diff --name-only --no-renames HEAD || return 1
+  git log -p -U0 --diff-merges=remerge "${diff_flags[@]}" --format='commit %h' "$range" | added_lines || return 1
+  { echo "commit uncommitted" && git diff -U0 "${diff_flags[@]}" HEAD; } | added_lines || return 1
   while IFS= read -r -d '' file; do
     [ -f "$work/files/$file" ] || continue
     echo "untracked $file"
@@ -66,8 +67,8 @@ unknown_emails() {
         echo "$line"
         break
       fi
-    done < <(grep -oE "$email_pattern" <<<"$line")
-  done < <(grep -E "$email_pattern")
+    done < <(grep -aoE "$email_pattern" <<<"$line")
+  done < <(grep -aE "$email_pattern")
 }
 
 if ! unpushed_work >"$work/added" 2>"$work/out"; then
@@ -84,7 +85,7 @@ echo "== private words"
 grep -vE '^[[:space:]]*(#|$)' "$words_file" >"$work/words" 2>/dev/null
 if [ ! -s "$work/words" ]; then
   echo "skip: no words in $words_file"
-elif grep -iF -f "$work/words" "$work/added" >"$work/out"; then
+elif grep -aiF -f "$work/words" "$work/added" >"$work/out"; then
   fail "private word in unpushed work; if it is in a commit, rewrite that commit" "$work/out"
 fi
 
