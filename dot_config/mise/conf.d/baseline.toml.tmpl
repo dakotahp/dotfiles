@@ -1,4 +1,5 @@
 [tools]
+{{ if .dev_computer -}}
 go = "latest"
 node = "latest"
 rust = "latest"
@@ -7,6 +8,6 @@ ruby = "3"
 {{ else -}}
 ruby = "latest"
 {{ end -}}
-
+{{ end }}
 [settings]
 idiomatic_version_file_enable_tools = ["ruby"]
