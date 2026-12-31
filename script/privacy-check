@@ -4,7 +4,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
 words_file="${PRIVATE_WORDS_FILE:-$HOME/.config/dotfiles/private-words}"
-allowed_emails='^(git@github\.com|git@dakotahpena\.dev|noreply@.+|.+@([a-z0-9-]+\.)*example(\.[a-z]+)?)$'
+email_pattern='[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}'
+allowed_emails='^(git@github\.com|git@dakotahpena\.dev|noreply@.+|.+@users\.noreply\.github\.com|.+@([a-z0-9-]+\.)*example(\.[a-z]+)?)$'
 
 failures=0
 work=$(mktemp -d "${TMPDIR:-/tmp}/privacy.XXXXXX") || exit 1
@@ -34,33 +35,57 @@ else
     || fail "gitleaks: unpushed commits" "$work/out"
 fi
 
+added_lines() {
+  awk '
+    /^commit [0-9a-f]+$/ { where = $2; in_diff = 0; next }
+    /^diff --git / { in_diff = 1; next }
+    !in_diff { print where " message: " $0; next }
+    /^\+\+\+ / { file = substr($0, 7); print where " " $0; next }
+    /^\+/ { print where " " file ": " substr($0, 2) }
+  '
+}
+
+diff_flags=(--no-ext-diff --no-textconv --no-color --no-renames -U0 --dst-prefix=b/)
+
+unpushed_work() {
+  git log -p --diff-merges=remerge "${diff_flags[@]}" \
+    --format='commit %h%nauthor %an <%ae>%ncommitter %cn <%ce>%n%B' origin/master..HEAD | added_lines || return 1
+  { echo "commit 0"; git diff "${diff_flags[@]}" HEAD; } | added_lines | sed 's/^0 /uncommitted /' || return 1
+  while IFS= read -r -d '' file; do
+    [ -f "$work/files/$file" ] || continue
+    echo "untracked $file"
+    awk -v file="$file" '{ print "untracked " file ": " $0 }' "$work/files/$file"
+  done < <(git ls-files -z --others --exclude-standard)
+}
+
+unknown_emails() {
+  local line email
+  while IFS= read -r line; do
+    while IFS= read -r email; do
+      if ! grep -qiE "$allowed_emails" <<<"$email"; then
+        echo "$line"
+        break
+      fi
+    done < <(grep -oE "$email_pattern" <<<"$line")
+  done < <(grep -E "$email_pattern")
+}
+
+if ! unpushed_work >"$work/added" 2>"$work/out"; then
+  fail "cannot read unpushed work" "$work/out"
+fi
+
 echo "== email addresses"
-(cd "$work/files" && grep -rnIoE '[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}' .) \
-  | while IFS= read -r hit; do
-    grep -qiE "$allowed_emails" <<<"${hit##*:}" || echo "${hit#./}"
-  done >"$work/out"
+(cd "$work/files" && grep -rnIE "$email_pattern" .) | unknown_emails >"$work/out"
 [ ! -s "$work/out" ] || fail "email address not in allowed_emails (script/privacy-check)" "$work/out"
+unknown_emails <"$work/added" >"$work/out"
+[ ! -s "$work/out" ] || fail "email address in unpushed work; if it is in a commit, rewrite that commit" "$work/out"
 
 echo "== private words"
 grep -vE '^[[:space:]]*(#|$)' "$words_file" >"$work/words" 2>/dev/null
 if [ ! -s "$work/words" ]; then
   echo "skip: no words in $words_file"
-elif ! base=$(git merge-base HEAD origin/master 2>"$work/out"); then
-  fail "private words: cannot find origin/master" "$work/out"
-else
-  {
-    git diff --no-ext-diff --no-color --no-renames -U0 --dst-prefix=b/ "$base" \
-      | awk '/^\+\+\+ / { file = substr($0, 7); print file; next } /^\+/ { print file ": " substr($0, 2) }'
-    while IFS= read -r -d '' file; do
-      [ -f "$work/files/$file" ] || continue
-      echo "$file"
-      awk -v file="$file" '{ print file ": " $0 }' "$work/files/$file"
-    done < <(git ls-files -z --others --exclude-standard)
-    git log --format='commit %h: %B' "$base..HEAD"
-  } >"$work/added"
-  if grep -iF -f "$work/words" "$work/added" >"$work/out"; then
-    fail "private word in unpushed work" "$work/out"
-  fi
+elif grep -iF -f "$work/words" "$work/added" >"$work/out"; then
+  fail "private word in unpushed work; if it is in a commit, rewrite that commit" "$work/out"
 fi
 
 [ "$failures" -eq 0 ]
