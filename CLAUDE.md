@@ -62,7 +62,7 @@ Package lists live in `.chezmoidata/packages.toml` with sections for `common`, `
 
 ### Git Configuration
 
-`dot_config/git/config` uses conditional includes: repos under `~/Code/work/` load `~/.gitconfig-work` for work identity. GPG signing is on by default. The pre-commit hook in `dot_config/git/hooks/` prevents direct commits to master/main unless a repo sets `hooks.allowMasterCommit`.
+`dot_config/git/config` uses conditional includes: repos under `~/Code/work/` load `~/.gitconfig-work` for work identity. GPG signing is on by default. The pre-commit hook in `dot_config/git/hooks/` prevents direct commits to master/main unless a repo sets `hooks.allowMasterCommit`. The pre-push hook runs the script that a repo names in `hooks.prePush`, and does nothing in other repos.
 
 ### Machine-Local Overrides
 
@@ -89,7 +89,7 @@ Not deployed by chezmoi (listed in `.chezmoiignore`). Added to `$PATH` via `dot_
 
 `script/check` is the full lint and test step for this repo. Run it before every commit and push.
 
-This repo is public. `script/privacy-check` looks for secrets, email addresses, and words from `~/.config/dotfiles/private-words`. Never copy words from that file into the repo. Before a push, run `script/privacy-review`, which asks Claude to look for private details in the unpushed commits.
+This repo is public. `script/privacy-check` looks for secrets, email addresses, and words from `~/.config/dotfiles/private-words`. Never copy words from that file into the repo. The `pre-push` hook runs `script/privacy-review`, which asks Claude to look for private details in the commits. Never skip it with `--no-verify`.
 
 ## Conventions
 

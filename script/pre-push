@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+cd "$(dirname "$0")/.." || exit 1
+
+status=0
+while read -r _ local_sha _ remote_sha; do
+  [[ "$local_sha" =~ ^0+$ ]] && continue
+  if [[ "$remote_sha" =~ ^0+$ ]]; then
+    remote_sha=origin/master
+  fi
+  echo "Privacy review of $remote_sha..$local_sha"
+  script/privacy-review "$remote_sha..$local_sha" </dev/null || status=1
+done
+
+if [ "$status" -ne 0 ]; then
+  echo "Push stopped. Rewrite the commits that have findings, or use git push --no-verify to skip the review."
+fi
+exit "$status"

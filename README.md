@@ -85,7 +85,7 @@ Machine-specific values go in `~/.env.local` instead, which is untracked.
 This repo is public, so three checks look for private details before they get out:
 
 * `script/privacy-check` runs as part of `script/check`. It fails on secrets (`gitleaks`), on email addresses that are not in its allowed list, and on new uses of a word from `~/.config/dotfiles/private-words`.
-* `script/privacy-review` asks Claude to read the unpushed commits. Run it before a push. It can miss things.
+* `script/privacy-review` asks Claude to read the unpushed commits. The `pre-push` hook runs it and stops the push if it finds something or cannot run. `git push --no-verify` skips it. It can miss things.
 * GitHub push protection blocks a push that contains a known type of key or token.
 
 The `/start-day` skill reads the work calendar ID from `WORK_CALENDAR_ID`. Export it in `~/.env.local`.

@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# Per-repo opt-in: git config hooks.prePush <script path from the repo root>
+script="$(git config hooks.prePush 2>/dev/null)"
+[[ -n "$script" ]] || exit 0
+
+exec "$(git rev-parse --show-toplevel)/$script" "$@"
