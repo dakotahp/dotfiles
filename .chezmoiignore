@@ -9,6 +9,9 @@ setup.sh
 {{ if ne .chezmoi.os "darwin" }}
 .config/opencode/opencode.json
 {{ end }}
+{{ if not (stat (joinPath .chezmoi.homeDir ".config/hypr/hyprland.lua")) }}
+.config/hypr
+{{ end }}
 {{ range list "abodo-rails" "apartmentiq-js-app" }}
 {{-   if not (stat (joinPath $.chezmoi.homeDir "Code/work/apartmentiq" . ".git")) }}
 Code/work/apartmentiq/{{ . }}

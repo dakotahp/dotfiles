@@ -184,6 +184,8 @@ The dotfiles install and configure the following tools:
 
 Of those, the ones whose config is tracked in `dot_config/` are git, lazygit, mise, readline, starship, and claude. Everything else is installed but runs on defaults.
 
+On Omarchy, chezmoi also adds natural mouse scrolling to `~/.config/hypr/input.lua`. `modify_input.lua` adds only that block and keeps the rest of the file, so touchpad and other settings stay local to each machine.
+
 ## Utility Scripts
 
 The `bin/` directory is on `$PATH` and contains:
