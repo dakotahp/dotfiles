@@ -1,5 +1,6 @@
 {{- $colors := list "green" "blue" "purple" "cyan" "208" "205" -}}
 {{- $hostColor := index $colors (mod (adler32sum .chezmoi.hostname | int64) (len $colors) | int) -}}
+{{- if hasKey . "host_color" }}{{ $hostColor = .host_color }}{{ end -}}
 "$schema" = 'https://starship.rs/config-schema.json'
 
 format = '$username$hostname$character$directory'

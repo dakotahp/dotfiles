@@ -4,6 +4,9 @@
 [data]
 work_computer = {{ $work_computer }}
 dev_computer = {{ $dev_computer }}
+{{- if hasKey . "host_color" }}
+host_color = {{ .host_color | quote }}
+{{- end }}
 githubUsername = "dakotahp"
 xdgCacheDir = "{{ .chezmoi.homeDir }}/.cache"
 xdgConfigDir = "{{ .chezmoi.homeDir }}/.config"
