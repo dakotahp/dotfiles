@@ -252,7 +252,7 @@
     "feature-dev@claude-plugins-official": true,
     "code-simplifier@claude-plugins-official": true,
     "typescript-lsp@claude-plugins-official": true,
-    "playwright@claude-plugins-official": true,
+    "playwright@claude-plugins-official": {{ .dev_computer }},
     "commit-commands@claude-plugins-official": true,
     "security-guidance@claude-plugins-official": true,
     "pr-review-toolkit@claude-plugins-official": true,
@@ -267,7 +267,7 @@
     "obsidian@obsidian-skills": true,
     "lovable@claude-plugins-official": true,
     "claude-hud@claude-hud": true,
-    "agentic-insomnia@dakotahp": true
+    "agentic-insomnia@dakotahp": {{ .dev_computer }}
   },
   "extraKnownMarketplaces": {
     "abodo-dev": {
