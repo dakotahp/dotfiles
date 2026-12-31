@@ -39,7 +39,8 @@ Conditional blocks control OS-specific and machine-type-specific behavior throug
 3. `dot_config/zshell_components/0-xdg-setup.sh.tmpl` — XDG env vars for ~30 tools
 4. `dot_config/zshell_components/1-oh-my-zsh.sh.tmpl` — oh-my-zsh + plugins
 5. `dot_config/zshell_components/2-aliases.sh.tmpl` — shell aliases
-6. `dot_config/zshell_components/mise.sh.tmpl` — mise activation (dev machines only)
+6. `dot_config/zshell_components/4-1password.sh.tmpl` — `op-mode`: desktop or SSH approval for 1Password (Linux only)
+7. `dot_config/zshell_components/mise.sh.tmpl` — mise activation (dev machines only)
 
 `3-claude-launcher.sh.tmpl` wraps `claude` so mise shims are on PATH for agent shells.
 

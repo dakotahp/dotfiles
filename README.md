@@ -53,6 +53,7 @@ Shell configuration is modular. Rather than a monolithic `.zshrc`, interactive s
 * `1-oh-my-zsh.sh`: oh-my-zsh framework and plugins
 * `2-aliases.sh`: shell aliases
 * `3-claude-launcher.sh`: wraps `claude` to pin its per-session model and effort, and to put mise shims on `PATH`
+* `4-1password.sh`: picks how 1Password asks for approval (Linux only)
 * `mise.sh`: mise activation (dev machines only)
 
 To add new shell configuration, create a new numbered file in `dot_config/zshell_components/` rather than appending to `dot_zshrc.tmpl`.
@@ -73,6 +74,14 @@ Use these for anything specific to one machine that shouldn't be committed.
 `~/.env` is rendered from `private_dot_env.tmpl`, which reads values out of 1Password. The values are baked in at `chezmoi apply` time, so shell startup has no runtime dependency on 1Password, but **1Password has to be unlocked when you run `chezmoi apply`** or the render fails.
 
 Machine-specific values go in `~/.env.local` instead, which is untracked.
+
+### 1Password over SSH
+
+On Linux, each new shell checks for an SSH connection. At the desktop, `op` and SSH keys use the 1Password app and its approval window. Over SSH, `op` asks for the account password in the terminal, and SSH uses a forwarded agent or `~/.ssh/id_ed25519`.
+
+* Run `op account add` once per machine, with `OP_BIOMETRIC_UNLOCK_ENABLED=false` set, before you use `op` over SSH.
+* Run `opsign` in each SSH shell that needs `op`.
+* Run `op-mode ssh` or `op-mode desktop` to switch the current shell, for example in a tmux pane that you opened at the desktop. `op-mode` alone prints the current mode.
 
 ## Claude Code
 
