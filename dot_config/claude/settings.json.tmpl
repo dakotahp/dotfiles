@@ -163,10 +163,10 @@
       {
         "matcher": "startup|resume|clear|compact",
         "hooks": [
-{{- if .dev_computer }}
+{{- if .work_computer }}
           {
             "type": "command",
-            "command": "env -u CLAUDE_PROJECT_DIR prove_it hook claude:SessionStart"
+            "command": "command -v prove_it >/dev/null 2>&1 || exit 0; env -u CLAUDE_PROJECT_DIR prove_it hook claude:SessionStart"
           },
 {{- end }}
 {{- if .work_computer }}
@@ -182,13 +182,13 @@
         ]
       }
     ]
-{{- if .dev_computer }},
+{{- if .work_computer }},
     "PreToolUse": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "env -u CLAUDE_PROJECT_DIR prove_it hook claude:PreToolUse"
+            "command": "command -v prove_it >/dev/null 2>&1 || exit 0; env -u CLAUDE_PROJECT_DIR prove_it hook claude:PreToolUse"
           }
         ]
       }
@@ -198,7 +198,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env -u CLAUDE_PROJECT_DIR prove_it hook claude:PostToolUse"
+            "command": "command -v prove_it >/dev/null 2>&1 || exit 0; env -u CLAUDE_PROJECT_DIR prove_it hook claude:PostToolUse"
           }
         ]
       },
@@ -207,7 +207,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cmd=$(jq -r '.tool_input.command' 2>/dev/null); case \"$cmd\" in \"git switch\"*|\"git checkout\"*|\"git pull\"*) prove_it catchup >/dev/null ;; esac"
+            "command": "command -v prove_it >/dev/null 2>&1 || exit 0; cmd=$(jq -r '.tool_input.command' 2>/dev/null); case \"$cmd\" in \"git switch\"*|\"git checkout\"*|\"git pull\"*) prove_it catchup >/dev/null ;; esac"
           }
         ]
       }
@@ -217,7 +217,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env -u CLAUDE_PROJECT_DIR prove_it hook claude:PostToolUseFailure"
+            "command": "command -v prove_it >/dev/null 2>&1 || exit 0; env -u CLAUDE_PROJECT_DIR prove_it hook claude:PostToolUseFailure"
           }
         ]
       }
@@ -227,7 +227,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env -u CLAUDE_PROJECT_DIR prove_it hook claude:Stop"
+            "command": "command -v prove_it >/dev/null 2>&1 || exit 0; env -u CLAUDE_PROJECT_DIR prove_it hook claude:Stop"
           }
         ]
       }
@@ -237,7 +237,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env -u CLAUDE_PROJECT_DIR prove_it hook claude:TaskCompleted"
+            "command": "command -v prove_it >/dev/null 2>&1 || exit 0; env -u CLAUDE_PROJECT_DIR prove_it hook claude:TaskCompleted"
           }
         ]
       }

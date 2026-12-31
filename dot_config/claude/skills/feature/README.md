@@ -25,7 +25,7 @@ With `--stack-on <branch>`, the feature branch starts from that branch, not from
 | 3 | Writes falsifiable prove statements |
 | 4 | Writes failing tests |
 | 5 | Implements task by task in the main session, one commit per task. Independent tasks can run in parallel subagents |
-| 6 | Verifies each prove statement with prove_it |
+| 6 | Verifies each prove statement, and records it with prove_it if installed |
 | 6b | Ruby repos with RubyCritic: compares changed files before and after, fixes new debt, and proposes small refactors of old problem files to the planner |
 | 7 | A cold review of the branch diff, with no plan or spec |
 | 8 | Removes debug code, lints the branch |
@@ -48,7 +48,7 @@ Step 0 links `script/test`, `script/test_fast`, `.claude/prove_it/config.json`, 
 
 ## Dependencies
 
-- [`prove_it`](https://github.com/searlsco/prove_it): `brew install searlsco/tap/prove_it && prove_it install`
+- [`prove_it`](https://github.com/searlsco/prove_it), optional: `brew install searlsco/tap/prove_it && prove_it install`
 - `gh`: `brew install gh`
 - `git-spice`, for stacked branches: installed by `packages.toml`. Run `git-spice auth login` once per machine and pick the GitHub CLI method.
 - The `feature-implementer`, `feature-prove-verifier`, and `feature-adversarial-reviewer` definitions in `~/.config/claude/agents/`

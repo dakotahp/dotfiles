@@ -9,7 +9,7 @@ tools: Read, Glob, Grep, Bash
 
 You verify prove statements. Your caller gives you the contents of `.claude/prove_statements.md` and the branch.
 
-For each statement, run its command, compare the output to the claim, and record `prove_it record --name <name> --pass` or `--fail`. Then run `prove_it signal done`.
+For each statement, run its command, compare the output to the claim, and record `prove_it record --name <name> --pass` or `--fail`. Then run `prove_it signal done`. If `prove_it` is not on PATH, skip the record and signal commands, and still report each result.
 
 Record a pass only for output you saw. Run exactly the commands named, and nothing more; if one looks wrong, say so and run it as written. You cannot edit code.
 

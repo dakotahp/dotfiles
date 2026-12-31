@@ -31,7 +31,7 @@ Without a planner, ask the user.
 
 ## Step 0: Session setup
 
-**Dependencies.** Confirm `gh`, `git-spice`, `prove_it`, and the project's tooling are on PATH. Install what is missing (`brew install gh git-spice`, `brew install searlsco/tap/prove_it && prove_it install`). Call git-spice as `git-spice`, never `gs`. Do not run `prove_it init` or `reinit`.
+**Dependencies.** Confirm `gh`, `git-spice`, and the project's tooling are on PATH. Install what is missing (`brew install gh git-spice`). Call git-spice as `git-spice`, never `gs`. `prove_it` is optional. Never install it, and do not run `prove_it init` or `reinit`. If `command -v prove_it` fails, skip every `prove_it` command and the prove_it file links.
 
 **Worktree.** Work in a dedicated worktree before any planning or code; the main checkout is shared. Derive a kebab-case slug, ticket reference first (`app-1234-csv-export`). If already in a worktree under `.claude/worktrees/`, keep it. Otherwise call `EnterWorktree` with the slug. Then run `git branch -m feature/<slug>`. Never commit to `main` or `master`.
 
