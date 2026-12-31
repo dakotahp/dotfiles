@@ -103,7 +103,7 @@ alias update="brew update && brew upgrade"
 {{- else if eq .chezmoi.os "linux" -}}
 {{-   $aptOS := list "linuxmint" "ubuntu" "debian" "raspbian" }}
 {{-   if has .chezmoi.osRelease.id $aptOS }}
-alias update="sudo apt update && sudo apt full-upgrade"
+alias update="sudo apt update && sudo apt full-upgrade && mise upgrade"
 {{-   else if eq .chezmoi.osRelease.id "arch" }}
 alias update="sudo pacman -Syu"
 {{-  end -}}
