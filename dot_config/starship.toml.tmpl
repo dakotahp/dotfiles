@@ -1,3 +1,5 @@
+{{- $colors := list "green" "blue" "purple" "cyan" "208" "205" -}}
+{{- $hostColor := index $colors (mod (adler32sum .chezmoi.hostname | int64) (len $colors) | int) -}}
 "$schema" = 'https://starship.rs/config-schema.json'
 
 format = '$username$hostname$character$directory'
@@ -91,10 +93,9 @@ style = '#8585FF'
 
 [hostname]
 ssh_only = false
-format = '@[$hostname](bold red)[$ssh_symbol](bold blue) '
+format = '@[$hostname](bold {{ $hostColor }})[$ssh_symbol](bold fg:black bg:yellow) '
 disabled = false
-aliases = { "ubuntu-8gb-hil-1" = "hetzner" }
-ssh_symbol = " "
+ssh_symbol = ' SSH '
 
 [localip]
 ssh_only = false
