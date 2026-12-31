@@ -1,0 +1,6 @@
+# zsh always reads this file from $HOME first, so ZDOTDIR must be set here.
+export ZDOTDIR="{{ .xdgConfigDir }}/zsh"
+
+if [[ -f "$HOME/.cargo/env" ]]; then
+  source "$HOME/.cargo/env"
+fi

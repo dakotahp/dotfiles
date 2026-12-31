@@ -67,10 +67,10 @@ unset configFileLocations configFileLocation
 [ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
 
 # Include local zsh file
-[[ -f ~/.zshrc.local ]] && source ~/.zshrc.local
+[[ -f "$ZDOTDIR/.zshrc.local" ]] && source "$ZDOTDIR/.zshrc.local"
 
 #
 # End imports
 # ===========
 
-alias reload="source ${HOME}/.zshrc" # Allow reloading state by loading into current shell
+alias reload="source ${ZDOTDIR}/.zshrc" # Allow reloading state by loading into current shell

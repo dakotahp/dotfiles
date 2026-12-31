@@ -4,14 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-A chezmoi-managed dotfiles repository supporting macOS and Arch Linux. Files prefixed with `dot_` map to `~/.*` (e.g., `dot_zshrc.tmpl` → `~/.zshrc`). Files under `dot_config/` map to `~/.config/`. The `private_` prefix marks files containing sensitive data.
+A chezmoi-managed dotfiles repository supporting macOS and Arch Linux. Files prefixed with `dot_` map to `~/.*` (e.g., `dot_zshenv.tmpl` → `~/.zshenv`). Files under `dot_config/` map to `~/.config/`. The `private_` prefix marks files containing sensitive data.
 
 ## Key Commands
 
 ```bash
 chezmoi apply              # Apply dotfiles to home directory
 chezmoi diff               # Preview what chezmoi apply would change
-chezmoi edit ~/.zshrc      # Edit a managed file through chezmoi
+chezmoi edit ~/.config/zsh/.zshrc  # Edit a managed file through chezmoi
 chezmoi cd                 # Navigate to this source repo
 chezmoi data               # Show template data (work_computer, dev_computer, etc.)
 ```
@@ -34,13 +34,14 @@ Conditional blocks control OS-specific and machine-type-specific behavior throug
 
 ### Shell Loading Order
 
-1. `dot_zprofile` — non-interactive shell setup (brew, mise shims)
-2. `dot_zshrc.tmpl` — interactive shell: starship, zoxide, env vars, then dynamically sources all `*.zsh`/`*.sh` files from `dot_config/zshell_components/` in sort order
-3. `dot_config/zshell_components/0-xdg-setup.sh.tmpl` — XDG env vars for ~30 tools
-4. `dot_config/zshell_components/1-oh-my-zsh.sh.tmpl` — oh-my-zsh + plugins
-5. `dot_config/zshell_components/2-aliases.sh.tmpl` — shell aliases
-6. `dot_config/zshell_components/4-1password.sh.tmpl` — `op-mode`: desktop or SSH approval for 1Password (Linux only)
-7. `dot_config/zshell_components/mise.sh.tmpl` — mise activation (dev machines only)
+1. `dot_zshenv.tmpl` — sets `ZDOTDIR` to `~/.config/zsh`. The only zsh file that must stay in `$HOME`
+2. `dot_config/zsh/dot_zprofile.tmpl` — login shell setup (brew, mise shims)
+3. `dot_config/zsh/dot_zshrc.tmpl` — interactive shell: starship, zoxide, env vars, then dynamically sources all `*.zsh`/`*.sh` files from `dot_config/zshell_components/` in sort order
+4. `dot_config/zshell_components/0-xdg-setup.sh.tmpl` — XDG env vars for ~30 tools
+5. `dot_config/zshell_components/1-oh-my-zsh.sh.tmpl` — oh-my-zsh + plugins
+6. `dot_config/zshell_components/2-aliases.sh.tmpl` — shell aliases
+7. `dot_config/zshell_components/4-1password.sh.tmpl` — `op-mode`: desktop or SSH approval for 1Password (Linux only)
+8. `dot_config/zshell_components/mise.sh.tmpl` — mise activation (dev machines only)
 
 `3-claude-launcher.sh.tmpl` wraps `claude` so mise shims are on PATH for agent shells.
 
@@ -65,8 +66,8 @@ Package lists live in `.chezmoidata/packages.toml` with sections for `common`, `
 
 ### Machine-Local Overrides
 
-Files not managed by chezmoi for per-machine customization (created by `run_once_create_dotlocal_files.sh`):
-- `~/.zshrc.local` — extra shell config
+Files not managed by chezmoi for per-machine customization (created by `run_once_after_create_dotlocal_files.sh`):
+- `~/.config/zsh/.zshrc.local` — extra shell config
 - `~/.gitconfig.local` — extra git config
 - `~/.aliases.local` — extra aliases
 - `~/.env.local` — extra environment variables
@@ -77,7 +78,7 @@ Source for `~/.config/claude/`: global `CLAUDE.md`, `settings.json.tmpl`, `skill
 
 ### Utility Scripts (`bin/`)
 
-Not deployed by chezmoi (listed in `.chezmoiignore`). Added to `$PATH` via `dot_zshrc.tmpl`. Notable: `branch-manager` (git branch lifecycle), `gday` (daily setup runner), `signoff` (CI validation + signed tag creation), `abs-upload` (upload audio to Audiobookshelf as podcast episodes). The README "Utility Scripts" section lists every script in `bin/` and `dot_local/bin/`; update it when you add one.
+Not deployed by chezmoi (listed in `.chezmoiignore`). Added to `$PATH` via `dot_config/zsh/dot_zshrc.tmpl`. Notable: `branch-manager` (git branch lifecycle), `gday` (daily setup runner), `signoff` (CI validation + signed tag creation), `abs-upload` (upload audio to Audiobookshelf as podcast episodes). The README "Utility Scripts" section lists every script in `bin/` and `dot_local/bin/`; update it when you add one.
 
 `dot_local/bin/` is deployed to `~/.local/bin` (e.g. `merge-window`, `caffeinate-toggle`, `claude-vault-context`).
 
@@ -93,4 +94,4 @@ Not deployed by chezmoi (listed in `.chezmoiignore`). Added to `$PATH` via `dot_
 - 2-space indentation, UTF-8, LF line endings (`.editorconfig`)
 - Files ignored by chezmoi are listed in `.chezmoiignore`
 - XDG Base Directory Specification is enforced — tools should not pollute `$HOME`
-- New shell config should be a numbered file in `dot_config/zshell_components/`, not appended to `dot_zshrc.tmpl`
+- New shell config should be a numbered file in `dot_config/zshell_components/`, not appended to `dot_config/zsh/dot_zshrc.tmpl`

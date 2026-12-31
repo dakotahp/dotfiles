@@ -25,7 +25,7 @@ From here the scripts will create XDG directories, install packages (via Homebre
 
 ## Daily Workflow
 
-The most up-to-date info is on the [quick start guide](https://www.chezmoi.io/quick-start/). The gist is to always edit actual dotfiles with `chezmoi edit ~/.zshrc` or relevant file name which uses the temporary state of chezmoi before applying changes. Then `chezmoi diff` to see what changes will occur, and `chezmoi apply` to make them effective.
+The most up-to-date info is on the [quick start guide](https://www.chezmoi.io/quick-start/). The gist is to always edit actual dotfiles with `chezmoi edit ~/.config/zsh/.zshrc` or relevant file name which uses the temporary state of chezmoi before applying changes. Then `chezmoi diff` to see what changes will occur, and `chezmoi apply` to make them effective.
 
 The repo is at `chezmoi cd` to be able to commit changes for the remote repo.
 
@@ -56,13 +56,15 @@ Shell configuration is modular. Rather than a monolithic `.zshrc`, interactive s
 * `4-1password.sh`: picks how 1Password asks for approval (Linux only)
 * `mise.sh`: mise activation (dev machines only)
 
-To add new shell configuration, create a new numbered file in `dot_config/zshell_components/` rather than appending to `dot_zshrc.tmpl`.
+To add new shell configuration, create a new numbered file in `dot_config/zshell_components/` rather than appending to `dot_config/zsh/dot_zshrc.tmpl`.
+
+`~/.zshenv` is the only zsh file in the home folder. It sets `ZDOTDIR`, which tells zsh to read `.zprofile` and `.zshrc` from `~/.config/zsh/`. Some installers still add lines to `~/.zshrc`, which zsh now ignores. Move those lines to `~/.config/zsh/.zshrc.local`.
 
 ## Machine-Local Overrides
 
 Chezmoi creates these files on first run for per-machine customization. They are not tracked by the repo:
 
-* `~/.zshrc.local`: extra shell config
+* `~/.config/zsh/.zshrc.local`: extra shell config
 * `~/.gitconfig.local`: extra git config
 * `~/.aliases.local`: extra aliases
 * `~/.env.local`: extra environment variables (machine-specific secrets, paths, etc.)
