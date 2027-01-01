@@ -23,6 +23,7 @@ Run `script/check` before every commit. It renders every template for four machi
 Templates use Go text/template syntax (`{{ }}`). Key template variables defined in `.chezmoi.toml.tmpl`:
 
 - `.work_computer` / `.dev_computer` — booleans prompted on `chezmoi init`
+- `.gpg_passphrase_ref` — 1Password reference for `gpg-unlock`, prompted on `chezmoi init` (Linux only). Read it with `get`, because machines that did not run `init` again do not have it
 - `.xdgConfigDir`, `.xdgCacheDir`, `.xdgDataDir`, `.xdgStateDir` — XDG paths
 - `.chezmoi.os` — `"darwin"` or `"linux"`
 - `.chezmoi.osRelease.id` — e.g., `"arch"`
@@ -40,7 +41,7 @@ Conditional blocks control OS-specific and machine-type-specific behavior throug
 4. `dot_config/zshell_components/0-xdg-setup.sh.tmpl` — XDG env vars for ~30 tools
 5. `dot_config/zshell_components/1-oh-my-zsh.sh.tmpl` — oh-my-zsh + plugins
 6. `dot_config/zshell_components/2-aliases.sh.tmpl` — shell aliases
-7. `dot_config/zshell_components/4-1password.sh.tmpl` — `op-mode`: desktop or SSH approval for 1Password (Linux only)
+7. `dot_config/zshell_components/4-1password.sh.tmpl` — `op-mode`: desktop or SSH approval for 1Password and gpg (Linux only)
 8. `dot_config/zshell_components/mise.sh.tmpl` — mise activation (dev machines only)
 
 `3-claude-launcher.sh.tmpl` wraps `claude` so mise shims are on PATH for agent shells.

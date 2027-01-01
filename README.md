@@ -20,6 +20,7 @@ During `init`, chezmoi will prompt for two configuration flags:
 
 * **work_computer**: enables work git identity and `~/.gitconfig-work` setup
 * **dev_computer**: enables [mise](https://mise.jdx.dev/) for managing language runtimes (Go, Node, Ruby)
+* **gpg_passphrase_ref** (Linux only): 1Password secret reference that `gpg-unlock` reads; leave it empty to skip
 
 From here the scripts will create XDG directories, install packages (via Homebrew on macOS or yay on Arch), configure macOS defaults, install oh-my-zsh and plugins, and apply dotfiles to `~`.
 
@@ -97,6 +98,14 @@ On Linux, each new shell checks for an SSH connection. At the desktop, `op` and 
 * Run `op account add` once per machine, with `OP_BIOMETRIC_UNLOCK_ENABLED=false` set, before you use `op` over SSH.
 * Run `opsign` in each SSH shell that needs `op`.
 * Run `op-mode ssh` or `op-mode desktop` to switch the current shell, for example in a tmux pane that you opened at the desktop. `op-mode` alone prints the current mode.
+
+### Commit signing on Linux
+
+`gpg-unlock` reads the gpg passphrase from 1Password and unlocks signing for the whole machine until the time limit in `gpg-agent.conf`. At the desktop you approve it in the 1Password window. Over SSH you type the 1Password account password.
+
+`chezmoi init` asks for the secret reference (`op://vault/item/field`) once on each Linux machine, and keeps it in `~/.config/chezmoi/chezmoi.toml`. It is not the passphrase, and it stays out of this repo.
+
+If signing is locked, `pinentry-context` picks how gpg asks. It opens a window at the desktop and asks in the terminal over SSH, as `op-mode` says. In Claude Code it refuses at once, because a prompt there breaks the terminal. Run `gpg-unlock` in your own terminal, then let Claude retry.
 
 ## Claude Code
 
@@ -215,7 +224,9 @@ The `bin/` directory is on `$PATH` and contains:
 * **caffeinate-toggle**: toggles a one-hour `caffeinate` session that keeps the display awake, with a notification
 * **claude-vault-context**: links Claude sessions to their work project folder in the Obsidian vault; `--find KEY` prints the folder for a ticket or Linear project ID
 * **github-digest**: merges safe Dependabot bumps one at a time and writes a GitHub digest to the Obsidian vault; changes nothing without `--merge` or `--publish`; see [GitHub digest job](#github-digest-job)
+* **gpg-unlock**: unlocks commit signing with the passphrase from 1Password (Linux only); see [Commit signing on Linux](#commit-signing-on-linux)
 * **merge-window**: go/no-go check before merging to abodo-rails main; `-w` waits until it is safe
+* **pinentry-context**: picks a window, a terminal prompt or a refusal when gpg asks for a passphrase (Linux only)
 
 ### GitHub digest job
 

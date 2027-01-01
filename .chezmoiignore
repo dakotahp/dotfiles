@@ -11,6 +11,8 @@ setup.sh
 {{ end }}
 {{ if ne .chezmoi.os "linux" }}
 .config/yay
+.local/bin/gpg-unlock
+.local/bin/pinentry-context
 {{ end }}
 {{ if not (stat (joinPath .chezmoi.homeDir ".config/hypr/hyprland.lua")) }}
 .config/hypr

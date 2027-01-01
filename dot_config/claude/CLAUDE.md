@@ -76,6 +76,10 @@ git-spice (branch stacking) is installed on every machine. Always call it as `gi
 - Joining two of these commands with `&&` is fine. Joining one to any other command is not.
 - If one fails with "Operation not permitted" or "Host key verification failed", fix the shape of the call before you retry with the sandbox off.
 
+## Commit Signing on Linux
+
+On Linux, gpg never asks for a passphrase in an agent session. If a commit fails with "gpg: signing failed: Operation cancelled", signing is locked. Ask me to run `gpg-unlock` in my own terminal, then retry. Never turn signing off.
+
 ## Claude Code Config
 
 `~/.config/claude/` is managed by chezmoi. Edit skills, agents, settings and this file in `~/.local/share/chezmoi/dot_config/claude/`, never the deployed copy. The sandbox blocks writes there.

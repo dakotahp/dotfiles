@@ -1,4 +1,9 @@
 {
+{{- if eq .chezmoi.os "linux" }}
+  "env": {
+    "PINENTRY_USER_DATA": "agent"
+  },
+{{- end }}
   "sandbox": {
     "enabled": true,
     "autoAllowBashIfSandboxed": true,

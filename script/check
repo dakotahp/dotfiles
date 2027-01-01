@@ -26,6 +26,7 @@ chezmoi data >/dev/null 2>"$work/err" || fail "chezmoi data (.chezmoidata or con
 
 echo "== .chezmoi.toml.tmpl"
 if chezmoi execute-template --init --promptBool work_computer=true,dev_computer=true \
+  --promptString "1Password reference of the gpg passphrase (op://vault/item/field or empty to skip)=op://vault/item/field" \
   <.chezmoi.toml.tmpl >"$work/config.toml" 2>"$work/err"; then
   python3 -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' "$work/config.toml" 2>"$work/err" \
     || fail ".chezmoi.toml.tmpl renders invalid TOML" "$work/err"

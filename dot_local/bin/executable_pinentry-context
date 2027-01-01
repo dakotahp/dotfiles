@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#
+# Picks how gpg asks for a passphrase. gpg-agent runs this as its pinentry program.
+# PINENTRY_USER_DATA decides: agent = refuse, desktop = window, anything else = terminal.
+
+if [[ "${PINENTRY_USER_DATA:-}" == agent ]]; then
+  echo "OK ready"
+  while read -r command _; do
+    case "$command" in
+      GETPIN | CONFIRM | MESSAGE) echo "ERR 83886179 Operation cancelled" ;;
+      BYE)
+        echo OK
+        exit 0
+        ;;
+      *) echo OK ;;
+    esac
+  done
+  exit 0
+fi
+
+if [[ "${PINENTRY_USER_DATA:-}" == desktop ]] && command -v pinentry-gnome3 >/dev/null; then
+  exec pinentry-gnome3 "$@"
+fi
+exec pinentry-curses "$@"

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+#
+# Unlocks commit signing for this machine with the gpg passphrase from 1Password.
+#
+# Usage: gpg-unlock
+# Needs: the gpg_passphrase_ref answer from `chezmoi init`, a 1Password secret reference
+# Exit:  0 = signing works, 1 = failed
+
+set -uo pipefail
+
+reference={{ get . "gpg_passphrase_ref" | squote }}
+
+die() {
+  echo "gpg-unlock: $1" >&2
+  exit 1
+}
+
+[[ -z "${CLAUDECODE:-}" && -t 0 ]] || die "run this in your own terminal, not from an agent"
+[[ -n "$reference" ]] || die "no passphrase reference; add gpg_passphrase_ref under [data] in ~/.config/chezmoi/chezmoi.toml, then run chezmoi apply"
+
+key=$(git -C "$HOME" config user.signingkey) || die "git has no user.signingkey"
+grip=$(gpg --batch --list-secret-keys --with-keygrip --with-colons "$key" 2>/dev/null | awk -F: -v key="$key" '
+  $1 == "sec" || $1 == "ssb" { match_key = (substr(key, length(key) - 15) == $5) }
+  $1 == "grp" && match_key { print $10; exit }
+')
+[[ -n "$grip" ]] || die "the secret key $key is not on this machine"
+
+if [[ "${OP_BIOMETRIC_UNLOCK_ENABLED:-}" == false ]] && ! op whoami >/dev/null 2>&1; then
+  session=$(op signin) || die "cannot sign in to 1Password"
+  eval "$session"
+fi
+
+preset=$(gpgconf --list-dirs libexecdir)/gpg-preset-passphrase
+gpgconf --launch gpg-agent
+op read --no-newline "$reference" | "$preset" --preset "$grip" \
+  || die "cannot pass the passphrase from 1Password to gpg"
+
+# gpg accepts any passphrase here and checks it only when it signs.
+if ! echo test | PINENTRY_USER_DATA=agent gpg --batch --local-user "$key" --sign --output /dev/null --yes 2>/dev/null; then
+  gpg-connect-agent "clear_passphrase --mode=normal $grip" /bye >/dev/null
+  die "the passphrase in 1Password does not unlock the key"
+fi
+echo "Commit signing is unlocked."

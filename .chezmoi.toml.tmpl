@@ -1,9 +1,16 @@
 {{- $work_computer := promptBoolOnce . "work_computer" "Is this a work computer? (true/false)" -}}
 {{- $dev_computer := promptBoolOnce . "dev_computer" "Is this a development computer? (true/false)" -}}
+{{- $gpg_passphrase_ref := "" -}}
+{{- if eq .chezmoi.os "linux" -}}
+{{-   $gpg_passphrase_ref = promptStringOnce . "gpg_passphrase_ref" "1Password reference of the gpg passphrase (op://vault/item/field or empty to skip)" "" -}}
+{{- end }}
 
 [data]
 work_computer = {{ $work_computer }}
 dev_computer = {{ $dev_computer }}
+{{- if eq .chezmoi.os "linux" }}
+gpg_passphrase_ref = {{ $gpg_passphrase_ref | quote }}
+{{- end }}
 {{- if hasKey . "host_color" }}
 host_color = {{ .host_color | quote }}
 {{- end }}
