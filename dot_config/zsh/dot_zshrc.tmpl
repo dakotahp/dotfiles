@@ -14,6 +14,11 @@ export PATH="$PATH:$(chezmoi source-path)/bin"
 
 export COMPLETION_WAITING_DOTS="true"
 
+# mosh supports full color but does not forward COLORTERM, so programs fall back to 256 colors.
+if [[ -z "$COLORTERM" && "$(ps -o comm= -p $PPID)" == *mosh-server ]]; then
+  export COLORTERM=truecolor
+fi
+
 # Load environment variables from dotfiles which uses 1password
 source ~/.env
 # Allow for machine-specific environment variables
