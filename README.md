@@ -225,7 +225,7 @@ The `bin/` directory is on `$PATH` and contains:
 * **claude-vault-context**: links Claude sessions to their work project folder in the Obsidian vault; `--find KEY` prints the folder for a ticket or Linear project ID
 * **github-digest**: merges safe Dependabot bumps one at a time and writes a GitHub digest to the Obsidian vault; changes nothing without `--merge` or `--publish`; see [GitHub digest job](#github-digest-job)
 * **gpg-unlock**: unlocks commit signing with the passphrase from 1Password (Linux only); see [Commit signing on Linux](#commit-signing-on-linux)
-* **merge-window**: go/no-go check before merging to abodo-rails main; `-w` waits until it is safe
+* **merge-window**: go/no-go check before merging to the main branch of a work repo; `-w` waits until it is safe
 * **pinentry-context**: picks a window, a terminal prompt or a refusal when gpg asks for a passphrase (Linux only)
 
 ### GitHub digest job
