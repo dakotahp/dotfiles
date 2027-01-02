@@ -1,6 +1,7 @@
 {{- $apt := and (eq .chezmoi.os "linux") (contains "debian" (print (get .chezmoi.osRelease "id") " " (get .chezmoi.osRelease "idLike"))) -}}
 [tools]
 {{ if $apt -}}
+btop = "latest"
 lazydocker = "latest"
 lazygit = "latest"
 neovim = "latest"

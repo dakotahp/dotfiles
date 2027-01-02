@@ -19,7 +19,7 @@ sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin" init --apply "dako
 During `init`, chezmoi will prompt for two configuration flags:
 
 * **work_computer**: enables work git identity and `~/.gitconfig-work` setup
-* **dev_computer**: enables [mise](https://mise.jdx.dev/) for managing language runtimes (Go, Node, Ruby). Debian-based machines always get mise, for the latest Neovim, lazygit, and lazydocker
+* **dev_computer**: enables [mise](https://mise.jdx.dev/) for managing language runtimes (Go, Node, Ruby). Debian-based machines always get mise, for the latest btop, Neovim, lazygit, and lazydocker
 * **gpg_passphrase_ref** (Linux only): 1Password secret reference that `gpg-unlock` reads; leave it empty to skip
 
 From here the scripts will create XDG directories, install packages (via Homebrew on macOS, yay on Arch, or apt and mise on Debian-based Linux), configure macOS defaults, install oh-my-zsh and plugins, and apply dotfiles to `~`.
