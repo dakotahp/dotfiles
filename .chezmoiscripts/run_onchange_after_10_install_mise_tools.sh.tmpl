@@ -1,15 +1,20 @@
-{{ if .dev_computer -}}
+{{- $apt := and (eq .chezmoi.os "linux") (contains "debian" (print (get .chezmoi.osRelease "id") " " (get .chezmoi.osRelease "idLike"))) -}}
+{{ if or .dev_computer $apt -}}
 #!/bin/bash
 
 # mise config hash: {{ include "dot_config/mise/conf.d/baseline.toml.tmpl" | sha256sum }}
 
 set -e
 
+export PATH="$HOME/.local/bin:$PATH"
+
 if ! command -v mise >/dev/null 2>&1; then
 {{- if eq .chezmoi.os "darwin" }}
   brew install -q mise
-{{- else if or (eq .chezmoi.osRelease.id "arch") (contains "arch" (.chezmoi.osRelease.idLike | default "")) }}
+{{- else if or (eq .chezmoi.osRelease.id "arch") (contains "arch" (get .chezmoi.osRelease "idLike")) }}
   yay -S --needed --noconfirm mise
+{{- else if $apt }}
+  curl -fsSL https://mise.run | sh
 {{- else }}
   echo "mise is not installed and this OS has no install step, skipping mise tools."
   exit 0

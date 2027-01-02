@@ -1,4 +1,5 @@
-{{ if .dev_computer }}
-# Active mise version manager on development machines
+{{- $apt := and (eq .chezmoi.os "linux") (contains "debian" (print (get .chezmoi.osRelease "id") " " (get .chezmoi.osRelease "idLike"))) -}}
+{{ if or .dev_computer $apt }}
+# Active mise version manager on development and Debian-based machines
 eval "$(mise activate zsh)"
 {{ end }}

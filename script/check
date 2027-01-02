@@ -16,10 +16,12 @@ fail() {
 profiles=(
   '{"chezmoi":{"os":"darwin"},"work_computer":true,"dev_computer":true}'
   '{"chezmoi":{"os":"darwin"},"work_computer":false,"dev_computer":false}'
-  '{"chezmoi":{"os":"linux","osRelease":{"id":"arch","idLike":""}},"work_computer":false,"dev_computer":true}'
-  '{"chezmoi":{"os":"linux","osRelease":{"id":"ubuntu","idLike":"debian"}},"work_computer":false,"dev_computer":false}'
+  '{"chezmoi":{"os":"linux","osRelease":{"id":"arch"}},"work_computer":false,"dev_computer":true}'
+  '{"chezmoi":{"os":"linux","osRelease":{"id":"debian"}},"work_computer":false,"dev_computer":false}'
+  '{"chezmoi":{"os":"linux","osRelease":{"id":"ubuntu","idLike":"debian"}},"work_computer":false,"dev_computer":true}'
+  '{"chezmoi":{"os":"linux","osRelease":{"id":"fedora"}},"work_computer":false,"dev_computer":false}'
 )
-profile_names=(mac-work mac-personal arch-dev linux-other)
+profile_names=(mac-work mac-personal arch-dev debian ubuntu-dev linux-other)
 
 echo "== chezmoi data"
 chezmoi data >/dev/null 2>"$work/err" || fail "chezmoi data (.chezmoidata or config)" "$work/err"

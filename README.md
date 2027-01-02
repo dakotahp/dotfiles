@@ -1,6 +1,6 @@
 # Dotfiles
 
-Dotfiles for machine-agnostic setup including support for macOS and Arch Linux. It is based on [chezmoi](https://www.chezmoi.io/) for managing files and will require installing it as the main dependency before this can be set up.
+Dotfiles for machine-agnostic setup including support for macOS, Arch Linux, and Debian-based Linux. It is based on [chezmoi](https://www.chezmoi.io/) for managing files and will require installing it as the main dependency before this can be set up.
 
 Secondary dependencies are 1Password for managing some secrets and SSH keys, and Homebrew for macOS. Attempts are made to provide this during provisioning the dotfiles through [chezmoi scripts](https://www.chezmoi.io/user-guide/use-scripts-to-perform-actions/), but it may not work perfectly yet.
 
@@ -19,10 +19,10 @@ sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin" init --apply "dako
 During `init`, chezmoi will prompt for two configuration flags:
 
 * **work_computer**: enables work git identity and `~/.gitconfig-work` setup
-* **dev_computer**: enables [mise](https://mise.jdx.dev/) for managing language runtimes (Go, Node, Ruby)
+* **dev_computer**: enables [mise](https://mise.jdx.dev/) for managing language runtimes (Go, Node, Ruby). Debian-based machines always get mise, for the latest Neovim, lazygit, and lazydocker
 * **gpg_passphrase_ref** (Linux only): 1Password secret reference that `gpg-unlock` reads; leave it empty to skip
 
-From here the scripts will create XDG directories, install packages (via Homebrew on macOS or yay on Arch), configure macOS defaults, install oh-my-zsh and plugins, and apply dotfiles to `~`.
+From here the scripts will create XDG directories, install packages (via Homebrew on macOS, yay on Arch, or apt and mise on Debian-based Linux), configure macOS defaults, install oh-my-zsh and plugins, and apply dotfiles to `~`.
 
 ## Daily Workflow
 
@@ -40,7 +40,7 @@ The repo is at `chezmoi cd` to be able to commit changes for the remote repo.
 
 Run `script/check` after editing templates or scripts. It is manual, with no hook or CI, and takes a few seconds. It catches the three ways these files usually break:
 
-* **A template that does not render.** Every `.tmpl` is rendered for four machine profiles (Mac work, Mac personal, Arch, other Linux), so a typo in a branch this machine never takes still fails.
+* **A template that does not render.** Every `.tmpl` is rendered for six machine profiles (Mac work, Mac personal, Arch, Debian, Ubuntu, other Linux), so a typo in a branch this machine never takes still fails.
 * **Invalid JSON or TOML.** Rendered `.json` and `.toml` files are parsed, for example `settings.json`, which Claude Code refuses to load if it is broken.
 * **Shell script bugs.** `shellcheck` lints the bash scripts in `bin/`, `script/`, and `.chezmoiscripts/`, including the rendered output of templated ones.
 
@@ -55,7 +55,7 @@ Shell configuration is modular. Rather than a monolithic `.zshrc`, interactive s
 * `2-aliases.sh`: shell aliases
 * `3-claude-launcher.sh`: wraps `claude` to pin its per-session model and effort, and to put mise shims on `PATH`
 * `4-1password.sh`: picks how 1Password asks for approval (Linux only)
-* `mise.sh`: mise activation (dev machines only)
+* `mise.sh`: mise activation (dev and Debian-based machines)
 
 To add new shell configuration, create a new numbered file in `dot_config/zshell_components/` rather than appending to `dot_config/zsh/dot_zshrc.tmpl`.
 

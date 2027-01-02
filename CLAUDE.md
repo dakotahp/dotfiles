@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-A chezmoi-managed dotfiles repository supporting macOS and Arch Linux. Files prefixed with `dot_` map to `~/.*` (e.g., `dot_zshenv.tmpl` → `~/.zshenv`). Files under `dot_config/` map to `~/.config/`. The `private_` prefix marks files containing sensitive data.
+A chezmoi-managed dotfiles repository supporting macOS, Arch Linux, and Debian-based Linux. Files prefixed with `dot_` map to `~/.*` (e.g., `dot_zshenv.tmpl` → `~/.zshenv`). Files under `dot_config/` map to `~/.config/`. The `private_` prefix marks files containing sensitive data.
 
 ## Key Commands
 
@@ -16,7 +16,7 @@ chezmoi cd                 # Navigate to this source repo
 chezmoi data               # Show template data (work_computer, dev_computer, etc.)
 ```
 
-Run `script/check` before every commit. It renders every template for four machine profiles (Mac work, Mac personal, Arch, other Linux), validates rendered JSON and TOML, runs `shellcheck` on the bash scripts, and runs `script/privacy-check`. Templates that read secrets from 1Password are skipped.
+Run `script/check` before every commit. It renders every template for six machine profiles (Mac work, Mac personal, Arch, Debian, Ubuntu, other Linux), validates rendered JSON and TOML, runs `shellcheck` on the bash scripts, and runs `script/privacy-check`. Templates that read secrets from 1Password are skipped.
 
 ## Chezmoi Template System
 
@@ -26,7 +26,7 @@ Templates use Go text/template syntax (`{{ }}`). Key template variables defined 
 - `.gpg_passphrase_ref` — 1Password reference for `gpg-unlock`, prompted on `chezmoi init` (Linux only). Read it with `get`, because machines that did not run `init` again do not have it
 - `.xdgConfigDir`, `.xdgCacheDir`, `.xdgDataDir`, `.xdgStateDir` — XDG paths
 - `.chezmoi.os` — `"darwin"` or `"linux"`
-- `.chezmoi.osRelease.id` — e.g., `"arch"`
+- `.chezmoi.osRelease.id` — e.g., `"arch"`. Read `idLike` with `get`, because Arch and Debian do not set it
 - `.githubUsername` — `"dakotahp"`
 
 Conditional blocks control OS-specific and machine-type-specific behavior throughout.
@@ -42,7 +42,7 @@ Conditional blocks control OS-specific and machine-type-specific behavior throug
 5. `dot_config/zshell_components/1-oh-my-zsh.sh.tmpl` — oh-my-zsh + plugins
 6. `dot_config/zshell_components/2-aliases.sh.tmpl` — shell aliases
 7. `dot_config/zshell_components/4-1password.sh.tmpl` — `op-mode`: desktop or SSH approval for 1Password and gpg (Linux only)
-8. `dot_config/zshell_components/mise.sh.tmpl` — mise activation (dev machines only)
+8. `dot_config/zshell_components/mise.sh.tmpl` — mise activation (dev and Debian-based machines)
 
 `3-claude-launcher.sh.tmpl` wraps `claude` so mise shims are on PATH for agent shells.
 
@@ -59,7 +59,7 @@ Scripts run during `chezmoi apply` with execution order controlled by naming:
 - `run_once_*` — one-time setup (XDG dirs, oh-my-zsh, macOS defaults)
 - `run_onchange_*` — re-run when content changes (package installation watches `packages.toml`)
 
-Package lists live in `.chezmoidata/packages.toml` with sections for `common`, `homebrew`, `homebrew_cask`, and `yay`.
+Package lists live in `.chezmoidata/packages.toml` with sections for `common`, `homebrew`, `homebrew_cask`, `yay`, and `apt`.
 
 ### Git Configuration
 

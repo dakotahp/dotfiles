@@ -1,7 +1,8 @@
+{{- $apt := and (eq .chezmoi.os "linux") (contains "debian" (print (get .chezmoi.osRelease "id") " " (get .chezmoi.osRelease "idLike"))) -}}
 #!/bin/bash
 
 {{ if eq .chezmoi.os "linux" -}}
-  {{ if or (eq .chezmoi.osRelease.id "arch") (contains "arch" (.chezmoi.osRelease.idLike | default "")) }}
+  {{ if or (eq .chezmoi.osRelease.id "arch") (contains "arch" (get .chezmoi.osRelease "idLike")) }}
     yay_packages=(
         {{ range $package := .package.common.names }}
         "{{ $package }}"
@@ -21,8 +22,44 @@
     done
 
     echo "Yay packages installed!"
+  {{ else if $apt }}
+    apt_packages=(
+        {{ range $package := .package.common.names }}
+        "{{ $package }}"
+        {{ end -}}
+        {{ range $package := .package.apt.names }}
+        "{{ $package }}"
+        {{ end }}
+    )
+
+    missing_packages=()
+    for package in "${apt_packages[@]}"; do
+        if [[ "$(dpkg-query -W -f='${db:Status-Status}' "${package}" 2>/dev/null)" != "installed" ]]; then
+            missing_packages+=("${package}")
+        fi
+    done
+
+    if [[ ${#missing_packages[@]} -gt 0 ]]; then
+        echo "Installing packages with apt..."
+        sudo apt-get update || exit 1
+
+        available_packages=()
+        for package in "${missing_packages[@]}"; do
+            if apt-cache show "${package}" >/dev/null 2>&1; then
+                available_packages+=("${package}")
+            else
+                echo "Skipping ${package} - not available from apt on this release"
+            fi
+        done
+
+        if [[ ${#available_packages[@]} -gt 0 ]]; then
+            sudo apt-get install -y "${available_packages[@]}" || exit 1
+        fi
+    fi
+
+    echo "Apt packages installed!"
   {{ else }}
-    echo "Linux distributions other than Arch are not supported, skipping package installation."
+    echo "This Linux distribution is not supported, skipping package installation."
   {{ end }}
 {{ else if eq .chezmoi.os "darwin" -}}
     brew_packages=(

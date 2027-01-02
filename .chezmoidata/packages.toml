@@ -1,6 +1,8 @@
 [package]
 [package.common] # Package names common to all platforms
 names = ["bat", "git", "gitleaks", "curl", "jq", "rsync", "shellcheck", "tree", "ripgrep", "wget", "zsh"]
+[package.apt] # Debian and Ubuntu. Tools that need the latest version come from mise instead
+names = ["eza", "fzf", "starship", "zoxide"]
 [package.yay]
 names = ["fastmail", "git-spice-bin", "lazydocker", "lazygit", "neovim"]
 [package.homebrew]
